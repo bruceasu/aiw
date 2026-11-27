@@ -4,12 +4,18 @@
 aiw git patch create changes.patch
 aiw git patch create staged.patch --staged
 aiw git patch create unstaged.patch --worktree
+aiw git patch create mixed.patch --include-untracked src/new
+aiw git patch create new.patch --untracked-only --include-untracked src/new
 aiw git patch create transfer.patch --from main --to feature/topic
 aiw git patch create transfer.patch --from abc1234 --to def5678
 aiw git patch apply changes.patch
 ```
 
-`create` 默认把已跟踪文件相对 `HEAD` 的暂存和未暂存改动写入 `.patch`，同时生成同名 `.patch.md`，其中列出补丁的改动统计、应用方法和失败建议。`--staged` 只取暂存区；`--worktree` 只取未暂存区。补丁采用 `git diff --binary`，可包含已跟踪二进制文件的改动。未跟踪文件不会自动纳入；先 `git add` 后使用 `--staged` 才能包含它们。空差异或输出文件已存在时，命令报错并避免覆盖。
+`create` 默认把已跟踪文件相对 `HEAD` 的暂存和未暂存改动写入 `.patch`，同时生成同名 `.patch.md`，其中列出补丁的改动统计、应用方法和失败建议。`--staged` 只取暂存区；`--worktree` 只取未暂存区。补丁采用 `git diff --binary`，可以包含二进制文件。空差异或输出文件已存在时，命令报错并避免覆盖。
+
+`--include-untracked PATH` 将指定文件或目录下未被 Git 忽略的未跟踪文件加入补丁。路径相对于当前工作目录，可重复指定。筛选采用 Git 的标准忽略规则，暂存区保持原样。可搭配默认模式或 `--worktree`。如只要未跟踪文件，同时指定 `--untracked-only`，并至少提供一个路径。`--staged` 和提交范围模式不能搭配这些选项。
+
+如果选中的未跟踪路径含有指向目录的符号链接、嵌套 Git 仓库或特殊文件，命令会在写出补丁前报错。
 
 跨设备传递时，可同时指定 `--from A --to B`；两端可以是 commit ID 或分支名，含义是从 A 的文件树变到 B 的文件树，与 `git diff A B` 相同，不自动取共同祖先。说明文件会记录输入的 ref 和解析后的完整提交 ID。目标设备应用时应有与 A 对应的文件版本，不必有相同的分支名。该模式不能与 `--staged` 或 `--worktree` 混用；单独给一个 ref 或无效 ref 会报错且不生成文件。
 

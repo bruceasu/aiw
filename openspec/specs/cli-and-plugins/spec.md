@@ -79,9 +79,16 @@ when an operation conflicts.
 
 `aiw git patch create FILE.patch` MUST export tracked staged and unstaged changes as a binary-capable patch and a companion Markdown guide with a change summary. `--staged` and `--worktree` MUST restrict the source to that respective diff. It MUST NOT silently include untracked files or overwrite an existing patch or guide. Empty diffs MUST fail clearly.
 
+Repeatable `--include-untracked PATH` MUST add only matching untracked files under Git's standard ignore rules. An ignored file MUST be excluded even when explicitly named. Overlapping selections MUST be deduplicated. It MAY augment the default or `--worktree` diff. With `--untracked-only`, at least one path is required and only the selected new files MUST be exported. Both options MUST preserve the Git index and MUST be rejected with `--staged` or a commit range. `--untracked-only` MUST also be rejected with `--worktree`. The command MUST fail before writing output if the tracked diff and untracked selection affect the same path, or if the selection contains a directory symlink, embedded Git repository, or special file.
+
 `--from A --to B` MUST accept two commit IDs or branch refs, resolve each to a fixed commit ID, and export the direct A-to-B tree diff. Both options MUST be supplied together and MUST NOT be mixed with `--staged` or `--worktree`. The companion guide MUST record both input refs and resolved IDs. Invalid refs MUST fail before writing output.
 
 `aiw git patch apply FILE.patch` MUST check applicability before applying to the working tree. A failed check MUST NOT run the apply step; the command MUST report the Git error and recovery advice, including an already-applied hint when a reverse check succeeds. The command MUST NOT automatically stage, commit, use three-way merge, or accept partial application.
+
+#### Scenario: Export selected new files with ignore rules
+
+- **WHEN** a user runs `aiw git patch create new.patch --untracked-only --include-untracked src/new`
+- **THEN** the patch adds the non-ignored untracked files under `src/new` and preserves the index
 
 #### Scenario: Create a patch with guidance
 

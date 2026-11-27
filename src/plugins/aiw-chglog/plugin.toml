@@ -1,0 +1,17 @@
+schema = 1
+
+[[plugins]]
+name = "chglog"
+description = "Update docs/ChangeLog from a Git commit."
+entrypoint = "aiw-chglog.py"
+startup = "python"
+help = """
+Usage: aiw chglog [options]
+
+Update docs/ChangeLog using the existing changelog updater. All arguments are
+forwarded; run `aiw chglog --help` for updater options. By default, the target
+Git repository is detected from the current directory. Use -p/--path to select
+another repository and -r/--revision to select a commit.
+Standalone use remains available with:
+  python src/plugins/aiw-chglog/update_changelog.py [options]
+"""
