@@ -76,6 +76,19 @@ def plugin_entries(component):
             source = c.SRC / "programs/ai-code-tools" / (
                 "ai-code-index" if component == "ai-code-index" else "generate-ai-index")
         entries = [c.one(source, "plugins/" + name + ".py")]
+        if component == "ai-gen-index":
+            vendor = source.parent / "third_party/universal-ctags"
+            target = "plugins/third_party/universal-ctags"
+            entries.append(c.one(vendor / "README.md", target + "/README.md"))
+            entries.append(c.one(vendor / "ctags-ab95af1.tar.gz", target + "/ctags-ab95af1.tar.gz"))
+            for system, binary, notices in (("windows", "ctags.exe", "license"), ("linux", "ctags", "notices")):
+                platform_dir = system + "-amd64"
+                directory = vendor / platform_dir
+                destination = target + "/" + platform_dir
+                entries.append(c.one(directory / binary, destination + "/" + binary,
+                                     executable=True, system=system))
+                for notice in sorted((directory / notices).iterdir()):
+                    entries.append(c.one(notice, f"{destination}/{notices}/{notice.name}", system=system))
     for doc in sorted((c.ROOT / "docs/usage").glob("*.md")):
         if usage_document_owner(doc.stem) == component:
             entries.append(c.one(doc, "docs/usage/" + doc.name))

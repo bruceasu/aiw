@@ -29,7 +29,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import platform
 import re
+import subprocess
+import sys
+from tempfile import TemporaryFile
 from collections import Counter
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
@@ -335,33 +339,10 @@ def extract_request_methods(annotation_text: str) -> list[str]:
     return methods or ["ANY"]
 
 
-def parse_java(path: Path, root: Path, index: Index) -> None:
-    text = read_text(path)
-    rpath = rel(path, root)
-
-    package = ""
-    pm = JAVA_PACKAGE_RE.search(text)
-    if pm:
-        package = pm.group(1)
-
-    class_match = JAVA_CLASS_RE.search(text)
-    if not class_match:
-        return
-
-    class_name = class_match.group(4)
-    class_line = line_no(text, class_match.start())
-
+def java_symbols(text: str, rpath: str, index: Index, class_match: re.Match,
+                 class_name: str, class_line: int, kind: str, package: str) -> None:
     class_open = text.find("{", class_match.end())
     class_end = find_block_end_line(text, class_open) if class_open >= 0 else class_line
-
-    before_class = text[:class_match.start()]
-    recent_annotations = "\n".join(before_class.splitlines()[-20:])
-
-    kind = "JavaClass"
-    for anno, mapped_kind in SPRING_STEREOTYPES.items():
-        if re.search(r"@" + anno + r"\b", recent_annotations):
-            kind = mapped_kind
-            break
 
     class_sig = class_name
     index.symbols.append(
@@ -405,6 +386,39 @@ def parse_java(path: Path, root: Path, index: Index) -> None:
                 keywords=symbol_keywords(class_name, method_name, signature, package, rpath),
             )
         )
+
+
+def parse_java(text: str, rpath: str, index: Index, tags: list[Symbol] | None) -> None:
+    package = ""
+    pm = JAVA_PACKAGE_RE.search(text)
+    if pm:
+        package = pm.group(1)
+
+    class_match = JAVA_CLASS_RE.search(text)
+    if not class_match:
+        return
+
+    class_name = class_match.group(4)
+    class_line = line_no(text, class_match.start())
+
+    before_class = text[:class_match.start()]
+    recent_annotations = "\n".join(before_class.splitlines()[-20:])
+
+    kind = "JavaClass"
+    for anno, mapped_kind in SPRING_STEREOTYPES.items():
+        if re.search(r"@" + anno + r"\b", recent_annotations):
+            kind = mapped_kind
+            break
+
+    if tags is None:
+        java_symbols(text, rpath, index, class_match, class_name, class_line, kind, package)
+    else:
+        for symbol in tags:
+            symbol.package = package
+            if (symbol.name == class_name and symbol.line_start == class_line
+                    and symbol.type in {"class", "type"} and kind != "JavaClass"):
+                symbol.kind = kind
+            symbol.keywords = uniq([*symbol.keywords, *symbol_keywords(symbol.kind, package)])
 
     base_path = "/"
     class_mapping_match = re.search(
@@ -458,13 +472,7 @@ GO_PACKAGE_RE = re.compile(r"^\s*package\s+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILI
 GO_FUNC_RE = re.compile(r"^\s*func\s+(?:\(([^)]+)\)\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)", re.MULTILINE)
 
 
-def parse_go(path: Path, root: Path, index: Index) -> None:
-    text = read_text(path)
-    rpath = rel(path, root)
-
-    pm = GO_PACKAGE_RE.search(text)
-    package = pm.group(1) if pm else ""
-
+def go_symbols(text: str, rpath: str, index: Index, package: str) -> None:
     for fm in GO_FUNC_RE.finditer(text):
         receiver = re.sub(r"\s+", " ", (fm.group(1) or "").strip())
         name = fm.group(2)
@@ -490,6 +498,18 @@ def parse_go(path: Path, root: Path, index: Index) -> None:
                 keywords=symbol_keywords(name, signature, package, rpath),
             )
         )
+
+
+def parse_go(text: str, rpath: str, index: Index, tags: list[Symbol] | None) -> None:
+    pm = GO_PACKAGE_RE.search(text)
+    package = pm.group(1) if pm else ""
+
+    if tags is None:
+        go_symbols(text, rpath, index, package)
+    else:
+        for symbol in tags:
+            symbol.package = package
+            symbol.keywords = uniq([*symbol.keywords, *symbol_keywords(package)])
 
     route_re = re.compile(
         r"\b[A-Za-z_][A-Za-z0-9_]*\.(GET|POST|PUT|DELETE|PATCH|OPTIONS|HEAD)\s*"
@@ -520,10 +540,7 @@ PY_CLASS_RE = re.compile(r"^\s*class\s+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE)
 PY_FUNC_RE = re.compile(r"^\s*(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)", re.MULTILINE)
 
 
-def parse_python(path: Path, root: Path, index: Index) -> None:
-    text = read_text(path)
-    rpath = rel(path, root)
-
+def python_symbols(text: str, rpath: str, index: Index) -> None:
     for cm in PY_CLASS_RE.finditer(text):
         name = cm.group(1)
         start = line_no(text, cm.start())
@@ -538,6 +555,12 @@ def parse_python(path: Path, root: Path, index: Index) -> None:
         start = line_no(text, fm.start())
         end = find_python_block_end_line(text, fm.start())
         index.symbols.append(Symbol(type="function", kind="PythonFunc", name=name, signature=signature, file=rpath, language="python", line_start=start, line_end=end, id=make_symbol_id("python", "", name, signature, rpath, start), keywords=symbol_keywords(name, signature, rpath)))
+
+
+def parse_python(text: str, rpath: str, index: Index, tags: list[Symbol] | None) -> None:
+
+    if tags is None:
+        python_symbols(text, rpath, index)
 
     py_route_re = re.compile(
         r"@(?:app|router|blueprint|bp)\.(get|post|put|delete|patch|options|head|route)"
@@ -571,11 +594,7 @@ JS_CLASS_RE = re.compile(r"\bclass\s+([A-Za-z_][A-Za-z0-9_]*)")
 JS_FUNC_RE = re.compile(r"\b(?:function\s+([A-Za-z_][A-Za-z0-9_]*)|const\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:async\s*)?\([^)]*\)\s*=>)")
 
 
-def parse_js_ts(path: Path, root: Path, index: Index) -> None:
-    text = read_text(path)
-    rpath = rel(path, root)
-    language = EXT_LANGUAGE.get(path.suffix, "javascript")
-
+def js_ts_symbols(text: str, rpath: str, index: Index, language: str) -> None:
     for cm in JS_CLASS_RE.finditer(text):
         name = cm.group(1)
         start = line_no(text, cm.start())
@@ -593,6 +612,13 @@ def parse_js_ts(path: Path, root: Path, index: Index) -> None:
         end = find_block_end_line(text, open_pos) if open_pos >= 0 else start
         signature = f"{name}(...)"
         index.symbols.append(Symbol(type="function", kind="JSFunc", name=name, signature=signature, file=rpath, language=language, line_start=start, line_end=end, id=make_symbol_id(language, "", name, signature, rpath, start), keywords=symbol_keywords(name, signature, rpath)))
+
+
+def parse_js_ts(text: str, rpath: str, index: Index, tags: list[Symbol] | None) -> None:
+    language = EXT_LANGUAGE[Path(rpath).suffix]
+
+    if tags is None:
+        js_ts_symbols(text, rpath, index, language)
 
     js_route_re = re.compile(
         r"\b(?:app|router|server|api)\.(get|post|put|delete|patch|options|head|all)"
@@ -813,25 +839,95 @@ def write_jsonl_outputs(index: Index, out_dir: Path) -> None:
 # Main
 # -------------------------
 
-def parse_source(path: Path, root: Path, index: Index) -> None:
+def ctags_symbol(tag: dict, rpath: str) -> Symbol | None:
+    language = EXT_LANGUAGE[Path(rpath).suffix]
+    tag_kind = tag["kind"]
+    prefix = {"java": "Java", "go": "Go", "python": "Python",
+              "javascript": "JS", "typescript": "JS"}[language]
+    if tag_kind in {"class", "interface", "enum", "record", "struct", "type", "alias"}:
+        symbol_type = "class" if tag_kind == "class" else "type"
+        kind = prefix + tag_kind.capitalize()
+    elif tag_kind in {"function", "func", "method", "generator", "constructor"} or (
+        language == "python" and tag_kind == "member"
+    ):
+        symbol_type = "method" if tag_kind in {"method", "member", "constructor"} else "function"
+        kind = prefix + ("Method" if language == "java" else "Func")
+    else:
+        return None
+
+    name = tag["name"]
+    scope = tag.get("scope", "")
+    owner = "" if tag.get("scopeKind") == "package" else scope
+    params = tag.get("signature")
+    signature = short_signature(name + params) if params else ""
+    start = tag["line"]
+    return Symbol(type=symbol_type, name=name, file=rpath, kind=kind, owner=owner,
+                  signature=signature, language=language, line_start=start, line_end=tag.get("end"),
+                  id=make_symbol_id(language, owner, name, signature or name, rpath, start),
+                  keywords=symbol_keywords(name, owner, kind, signature, rpath))
+
+
+def read_ctags(root: Path, paths: Iterable[Path]) -> dict[str, list[Symbol]]:
+    system = platform.system().lower()
+    if system not in {"windows", "linux"} or platform.machine().lower() not in {"amd64", "x86_64"}:
+        raise SystemExit("Bundled Universal Ctags requires a supported x64 platform. Use --symbols builtin.")
+    directory = Path(__file__).resolve().parent / "third_party" / "universal-ctags" / (system + "-amd64")
+    executable = directory / ("ctags.exe" if system == "windows" else "ctags")
+    if not executable.is_file():
+        raise SystemExit(f"Bundled Universal Ctags is unavailable at {executable}. Use --symbols builtin.")
+
+    # -L accepts options as well as paths. Absolute names and one physical line per
+    # input keep every item a filename, including names starting with a dash.
+    selected = {path: rel(path, root) for path in paths}
+    if any("\n" in str(path) or "\r" in str(path) for path in selected):
+        raise SystemExit("Ctags file lists cannot represent newlines in paths. Use --symbols builtin.")
+    command = [str(executable), "--options=NONE", "--output-format=json", "--fields=+neKS",
+               "--sort=no", "--extras=-p", "-f", "-", "-L", "-"]
+    symbols: dict[str, list[Symbol]] = {}
+    try:
+        with TemporaryFile() as names, TemporaryFile() as output:
+            for path in selected:
+                names.write((path.as_posix() + "\n").encode("utf-8"))
+            names.seek(0)
+            subprocess.run(command, cwd=directory, stdin=names, stdout=output, check=True)
+            output.seek(0)
+            for line in output:
+                tag = json.loads(line)
+                if tag["_type"] == "tag":
+                    rpath = selected[Path(tag["path"])]
+                    symbol = ctags_symbol(tag, rpath)
+                    if symbol is not None:
+                        symbols.setdefault(rpath, []).append(symbol)
+    except (OSError, subprocess.CalledProcessError, KeyError, ValueError, TypeError) as error:
+        raise SystemExit(f"Bundled Universal Ctags failed: {error}") from error
+    return symbols
+
+
+def parse_source(path: Path, text: str, rpath: str, index: Index, tags: list[Symbol] | None) -> None:
     suffix = path.suffix
     if suffix == ".java":
-        parse_java(path, root, index)
+        parse_java(text, rpath, index, tags)
     elif suffix == ".go":
-        parse_go(path, root, index)
+        parse_go(text, rpath, index, tags)
     elif suffix == ".py":
-        parse_python(path, root, index)
+        parse_python(text, rpath, index, tags)
     elif suffix in {".js", ".jsx", ".ts", ".tsx"}:
-        parse_js_ts(path, root, index)
+        parse_js_ts(text, rpath, index, tags)
 
 
-def build_index(root: Path, repo_name: str | None = None) -> Index:
+def build_index(root: Path, repo_name: str | None = None, symbols: str = "builtin") -> Index:
     index = Index(repo=repo_name or root.name)
     index.modules = detect_modules(root)
-    for path in walk_sources(root):
+    paths = list(walk_sources(root)) if symbols == "ctags" else walk_sources(root)
+    tags_by_file = read_ctags(root, paths) if symbols == "ctags" else None
+    for path in paths:
         text = read_text(path)
         index.files.append(classify_file(path, root, text))
-        parse_source(path, root, index)
+        rpath = rel(path, root)
+        tags = None if tags_by_file is None else tags_by_file.get(rpath, [])
+        parse_source(path, text, rpath, index, tags)
+        if tags is not None:
+            index.symbols.extend(tags)
     index.symbols = dedupe_symbols(index.symbols)
     index.routes = dedupe_routes(index.routes)
     return index
@@ -857,6 +953,8 @@ def main() -> None:
     )
     parser.add_argument("--root", default=".", help="要扫描的仓库根目录（默认：当前目录）")
     parser.add_argument("--out", default=".ai", help="相对于仓库根目录的输出目录（默认：.ai）")
+    parser.add_argument("--symbols", choices=("builtin", "ctags"), default="builtin",
+                        help="符号来源：builtin（默认）或内置的 Universal Ctags")
     parser.add_argument("--repo-name", default=None, help="写入索引记录的仓库名称（默认：根目录名）")
     parser.add_argument("--version", action="store_true", help="显示版本并退出")
     args = parser.parse_args()
@@ -869,7 +967,7 @@ def main() -> None:
     out_dir = root / args.out
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    index = build_index(root, repo_name=args.repo_name)
+    index = build_index(root, repo_name=args.repo_name, symbols=args.symbols)
     write_project_map(index, out_dir / "PROJECT_MAP.md")
     write_api_index(index, out_dir / "API_INDEX.md")
     write_jsonl_outputs(index, out_dir)

@@ -15,7 +15,7 @@ aiw ai-code-index context "订单创建接口" --current-repo
 
 索引生成后，源码变化时再次运行 `aiw ai-gen-index --root .` 和 `aiw ai-code-index update`。也可以执行 `aiw ai-code-index update --run-generator`，先运行与工具一起部署的生成器，再刷新已登记仓库。
 
-运行 `python build.py plugins` 或 `python build.py all` 会把本目录的两个脚本复制到 `dist/plugins/`，改名为 `aiw-ai-gen-index.py`、`aiw-ai-code-index.py` 后直接安装到 AIW 的 `plugins/` 根目录（默认 `C:\green\aiw\plugins\`）。源码树中的 `src/plugins/` 入口用于开发时转交给本目录实现；部署时会由权威脚本生成同名插件文件。不会安装独立的 `ai-code-tools` 程序目录，也不会创建全局命令。
+AIW 插件包将两个脚本安装为 `plugins/aiw-ai-gen-index.py` 和 `plugins/aiw-ai-code-index.py`。Windows x64 和 Linux x64 各自的 Universal Ctags 随包安装在 `plugins/third_party/universal-ctags/`。直接运行本目录的生成器也可使用内置版本。
 
 ## `generate-ai-index`
 
@@ -37,6 +37,15 @@ aiw ai-gen-index --root D:/work/my-repo --out .ai
 ```
 
 生成器执行静态扫描，不执行仓库代码，也不访问网络。
+
+默认的 `--symbols builtin` 使用纯 Python。要为嵌套类、同名方法等生成带作用域的符号索引，可选择随包提供的 Universal Ctags。生成后运行普通的 `update`，将结果导入检索库。
+
+```powershell
+aiw ai-gen-index --root . --symbols ctags
+aiw ai-code-index update
+```
+
+该选项只影响符号提取。API 路由和文件分类继续由生成器处理。结束行和签名取决于相应语言的解析器，缺失时省略。显式选择 Ctags 而程序无法运行时，生成器报错并保留之前的索引。版本、校验值和来源见 [内置程序说明](third_party/universal-ctags/README.md)。
 
 ## `ai-code-index`
 
