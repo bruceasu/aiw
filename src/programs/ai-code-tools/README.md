@@ -47,7 +47,7 @@ aiw ai-gen-index --root . --symbols builtin
 aiw ai-code-index update --run-generator --symbols builtin
 ```
 
-要强制使用 Ctags，可指定 `--symbols ctags`。此时缺少 Ctags 或有源文件不受支持都会报错。生成过程中发生的输入输出错误或无效 JSON 也会报错，保留之前的结果。API 路由和文件分类继续由生成器处理。版本、校验值和来源见 [内置程序说明](third_party/universal-ctags/README.md)。
+要强制使用 Ctags，可指定 `--symbols ctags`。此时缺少 Ctags 或有源文件不受支持都会报错。如果读取或解析 Ctags 输出失败，生成器会在写入索引文件前退出。API 路由和文件分类继续由生成器处理。版本、校验值和来源见 [内置程序说明](third_party/universal-ctags/README.md)。
 
 ## `ai-code-index`
 
