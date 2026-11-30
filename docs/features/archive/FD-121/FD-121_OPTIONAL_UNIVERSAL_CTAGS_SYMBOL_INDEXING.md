@@ -1,7 +1,7 @@
 # FD-121: Optional Universal Ctags symbol indexing
 
-**Status:** In Progress
-**Revision:** 3
+**Status:** Complete
+**Revision:** 5
 **Priority:** Medium
 **Review policy:** Independent
 **Evidence policy:** Markdown
@@ -39,11 +39,16 @@
 
 - Worker 会话 fd121-worker-ctags-b13c27 已处理 FD-121-000003-changes-requested。显式将 .tsx 映射至 TypeScript。在独立的临时 Windows 样本中，通过源码插件入口生成包含 JSX 的 Panel.tsx 索引，Panel 位于第 1 行，Panel.render 位于第 2 行。修订后的生成器通过内存编译检查。
 
+- 独立复核确认 `6a8f861` 已解决 TSX 问题并通过审查。详见 [复核报告](reviews/FD-121-review-2.md)。
+
 ## TODO
 
-实现、样本对照及静态检查已完成，待独立审查和归档。
+实现、样本对照及独立审查已完成，可归档。
 
 ## Sources
 
 - Issue: none
 - 参考 FD-055、CLI 插件与帮助规范，及 Universal Ctags 官方 JSON 输出和命令手册。
+
+**Completed:** 2026-11-30
+**Disposition reason:** Bundled Ctags implementation and focused independent review completed.
