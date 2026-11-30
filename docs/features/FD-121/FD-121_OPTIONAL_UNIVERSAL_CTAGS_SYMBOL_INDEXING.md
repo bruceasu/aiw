@@ -1,7 +1,7 @@
 # FD-121: Optional Universal Ctags symbol indexing
 
 **Status:** In Progress
-**Revision:** 1
+**Revision:** 3
 **Priority:** Medium
 **Review policy:** Independent
 **Evidence policy:** Markdown
@@ -35,6 +35,9 @@
 - 查看版本确认 Windows 支持 JSON。Linux 官方归档 SHA-256 匹配发布元数据，ELF 头为 x86-64，发行收据记载相同源版本。当前 Windows 主机未实跑 Linux。两个二进制、来源、源码归档及许可列于生成器 third_party/universal-ctags。
 - 三个变更 Python 文件用 python -B 调用 compile() 完成无产物编译检查。未运行全库测试、最终打包、安装或发布。
 - CLI 选项、私有二进制及包清单需要独立审查。
+- 首轮独立审查请求修正 Ctags 模式对 TSX 扩展名的支持。详见 [审查报告](reviews/FD-121-review-1.md)。
+
+- Worker 会话 fd121-worker-ctags-b13c27 已处理 FD-121-000003-changes-requested。显式将 .tsx 映射至 TypeScript。在独立的临时 Windows 样本中，通过源码插件入口生成包含 JSX 的 Panel.tsx 索引，Panel 位于第 1 行，Panel.render 位于第 2 行。修订后的生成器通过内存编译检查。
 
 ## TODO
 

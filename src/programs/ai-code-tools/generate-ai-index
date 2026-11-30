@@ -881,7 +881,8 @@ def read_ctags(root: Path, paths: Iterable[Path]) -> dict[str, list[Symbol]]:
     selected = {path: rel(path, root) for path in paths}
     if any("\n" in str(path) or "\r" in str(path) for path in selected):
         raise SystemExit("Ctags file lists cannot represent newlines in paths. Use --symbols builtin.")
-    command = [str(executable), "--options=NONE", "--output-format=json", "--fields=+neKS",
+    command = [str(executable), "--options=NONE", "--map-TypeScript=+.tsx",
+               "--output-format=json", "--fields=+neKS",
                "--sort=no", "--extras=-p", "-f", "-", "-L", "-"]
     symbols: dict[str, list[Symbol]] = {}
     try:
