@@ -1,7 +1,7 @@
 # FD-122: Prefer bundled Ctags with automatic symbol fallback
 
-**Status:** In Progress
-**Revision:** 3
+**Status:** Complete
+**Revision:** 5
 **Priority:** Medium
 **Review policy:** Independent
 **Evidence policy:** Markdown
@@ -40,11 +40,16 @@
 
 - Worker fd122-worker-74a639 已處理 FD-122-000003-changes-requested，將 README 的保證限定於讀取和解析 Ctags 輸出時，並與 main 的寫檔順序核對。
 
+- 文件修訂在 2f36b73 通過獨立覆核。詳見 [覆核報告](reviews/FD-122-review-2.md)。
+
 ## TODO
 
-文件已修訂，待覆核。
+工作項和獨立審查已完成，可以歸檔。
 
 ## Sources
 
 - Issue: none
 - FD-121、CLI 插件及幫助規格、內置 Universal Ctags 原始碼。
+
+**Completed:** 2026-11-30
+**Disposition reason:** Default Ctags selection and Python fallback independently reviewed.
