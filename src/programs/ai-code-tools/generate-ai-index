@@ -867,40 +867,68 @@ def ctags_symbol(tag: dict, rpath: str) -> Symbol | None:
                   keywords=symbol_keywords(name, owner, kind, signature, rpath))
 
 
-def read_ctags(root: Path, paths: Iterable[Path]) -> dict[str, list[Symbol]]:
+class CtagsUnavailable(Exception):
+    """The bundled program cannot serve as a symbol backend on this host."""
+
+
+def read_ctags(root: Path, paths: Iterable[Path], *, required: bool) -> dict[str, list[Symbol]]:
     system = platform.system().lower()
     if system not in {"windows", "linux"} or platform.machine().lower() not in {"amd64", "x86_64"}:
-        raise SystemExit("Bundled Universal Ctags requires a supported x64 platform. Use --symbols builtin.")
+        raise CtagsUnavailable("Bundled Universal Ctags requires Windows or Linux x64.")
     directory = Path(__file__).resolve().parent / "third_party" / "universal-ctags" / (system + "-amd64")
     executable = directory / ("ctags.exe" if system == "windows" else "ctags")
     if not executable.is_file():
-        raise SystemExit(f"Bundled Universal Ctags is unavailable at {executable}. Use --symbols builtin.")
+        raise CtagsUnavailable(f"Bundled Universal Ctags is missing at {executable}.")
 
     # -L accepts options as well as paths. Absolute names and one physical line per
     # input keep every item a filename, including names starting with a dash.
-    selected = {path: rel(path, root) for path in paths}
-    if any("\n" in str(path) or "\r" in str(path) for path in selected):
-        raise SystemExit("Ctags file lists cannot represent newlines in paths. Use --symbols builtin.")
-    command = [str(executable), "--options=NONE", "--map-TypeScript=+.tsx",
-               "--output-format=json", "--fields=+neKS",
-               "--sort=no", "--extras=-p", "-f", "-", "-L", "-"]
+    selected = {}
+    for path in paths:
+        if "\n" in str(path) or "\r" in str(path):
+            if required:
+                raise SystemExit("Ctags file lists cannot represent newlines in paths. Use --symbols builtin.")
+            continue
+        selected[path] = rel(path, root)
+    if not selected:
+        return {}
+    options = [str(executable), "--options=NONE", "--map-TypeScript=+.tsx",
+               "--output-format=json", "--fields=+neKS", "--sort=no", "--extras=-p+f"]
     symbols: dict[str, list[Symbol]] = {}
     try:
         with TemporaryFile() as names, TemporaryFile() as output:
             for path in selected:
                 names.write((path.as_posix() + "\n").encode("utf-8"))
             names.seek(0)
-            subprocess.run(command, cwd=directory, stdin=names, stdout=output, check=True)
+            try:
+                run = subprocess.run([*options, "-f", "-", "-L", "-"], cwd=directory, stdin=names, stdout=output)
+            except OSError as error:
+                raise CtagsUnavailable(f"Cannot start bundled Universal Ctags: {error}") from error
+            if run.returncode:
+                # Validate the requested options without opening input files or the tag writer.
+                if not required and run.returncode == 1:
+                    probe = subprocess.run([*options, "--version"], cwd=directory, stdin=subprocess.DEVNULL,
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    if probe.returncode == 1:
+                        raise CtagsUnavailable("Bundled Universal Ctags does not accept the required options.")
+                run.check_returncode()
             output.seek(0)
             for line in output:
                 tag = json.loads(line)
                 if tag["_type"] == "tag":
                     rpath = selected[Path(tag["path"])]
+                    # The inputFile extra marks a parsed file even when it defines no symbols.
+                    if tag["kind"] == "file":
+                        symbols.setdefault(rpath, [])
+                        continue
                     symbol = ctags_symbol(tag, rpath)
                     if symbol is not None:
                         symbols.setdefault(rpath, []).append(symbol)
     except (OSError, subprocess.CalledProcessError, KeyError, ValueError, TypeError) as error:
         raise SystemExit(f"Bundled Universal Ctags failed: {error}") from error
+    if required:
+        for rpath in selected.values():
+            if rpath not in symbols:
+                raise SystemExit(f"Bundled Universal Ctags did not handle {rpath}. Use --symbols auto or builtin.")
     return symbols
 
 
@@ -916,16 +944,25 @@ def parse_source(path: Path, text: str, rpath: str, index: Index, tags: list[Sym
         parse_js_ts(text, rpath, index, tags)
 
 
-def build_index(root: Path, repo_name: str | None = None, symbols: str = "builtin") -> Index:
+def build_index(root: Path, repo_name: str | None = None, symbols: str = "auto") -> Index:
+    root = root.resolve()
     index = Index(repo=repo_name or root.name)
     index.modules = detect_modules(root)
-    paths = list(walk_sources(root)) if symbols == "ctags" else walk_sources(root)
-    tags_by_file = read_ctags(root, paths) if symbols == "ctags" else None
+    paths = walk_sources(root)
+    tags_by_file = {}
+    if symbols != "builtin":
+        paths = list(paths)
+        try:
+            tags_by_file = read_ctags(root, paths, required=symbols == "ctags")
+        except CtagsUnavailable as error:
+            if symbols == "ctags":
+                raise SystemExit(str(error)) from error
+            print(f"{error} Using built-in Python symbols.", file=sys.stderr)
     for path in paths:
         text = read_text(path)
         index.files.append(classify_file(path, root, text))
         rpath = rel(path, root)
-        tags = None if tags_by_file is None else tags_by_file.get(rpath, [])
+        tags = tags_by_file.get(rpath)
         parse_source(path, text, rpath, index, tags)
         if tags is not None:
             index.symbols.extend(tags)
@@ -954,8 +991,8 @@ def main() -> None:
     )
     parser.add_argument("--root", default=".", help="要扫描的仓库根目录（默认：当前目录）")
     parser.add_argument("--out", default=".ai", help="相对于仓库根目录的输出目录（默认：.ai）")
-    parser.add_argument("--symbols", choices=("builtin", "ctags"), default="builtin",
-                        help="符号来源：builtin（默认）或内置的 Universal Ctags")
+    parser.add_argument("--symbols", choices=("auto", "ctags", "builtin"), default="auto",
+                        help="auto（默认）优先使用内置 Ctags，不支持时回退；ctags 强制使用；builtin 只用纯 Python")
     parser.add_argument("--repo-name", default=None, help="写入索引记录的仓库名称（默认：根目录名）")
     parser.add_argument("--version", action="store_true", help="显示版本并退出")
     args = parser.parse_args()

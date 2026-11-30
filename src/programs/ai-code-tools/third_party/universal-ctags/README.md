@@ -1,6 +1,6 @@
 # Universal Ctags
 
-AIW bundles the unmodified x64 programs for Windows and Linux from Universal Ctags. Both use source revision `ab95af198f8eaeb6d50dc96e3adf52e769d3e5f0`. The generator starts the program by its private path only when requested. It uses JSON output and ignores user and repository Ctags options.
+AIW bundles the unmodified x64 programs for Windows and Linux from Universal Ctags. Both use source revision `ab95af198f8eaeb6d50dc96e3adf52e769d3e5f0`. The generator uses the bundled program by default and falls back to its Python parser when needed. Use `--symbols builtin` to skip Ctags. The generator uses JSON output and ignores user and repository Ctags options.
 
 | File | Version and upstream source | SHA-256 of file |
 | --- | --- | --- |

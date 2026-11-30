@@ -38,14 +38,16 @@ aiw ai-gen-index --root D:/work/my-repo --out .ai
 
 生成器执行静态扫描，不执行仓库代码，也不访问网络。
 
-默认的 `--symbols builtin` 使用纯 Python。要为嵌套类、同名方法等生成带作用域的符号索引，可选择随包提供的 Universal Ctags。生成后运行普通的 `update`，将结果导入检索库。
+默认的 `--symbols auto` 优先使用随包提供的 Universal Ctags。缺少可执行文件、平台不支持或 Ctags 无法使用所需接口时，生成器自动使用纯 Python。如果只有个别源文件未被 Ctags 处理，仅这些文件使用纯 Python。一个已处理的文件可以有零个符号。
+
+要明确使用纯 Python，可在生成索引时指定 `--symbols builtin`。配合 `--run-generator` 的 `scan` 和 `update` 也接受同一选项。
 
 ```powershell
-aiw ai-gen-index --root . --symbols ctags
-aiw ai-code-index update
+aiw ai-gen-index --root . --symbols builtin
+aiw ai-code-index update --run-generator --symbols builtin
 ```
 
-该选项只影响符号提取。API 路由和文件分类继续由生成器处理。结束行和签名取决于相应语言的解析器，缺失时省略。显式选择 Ctags 而程序无法运行时，生成器报错并保留之前的索引。版本、校验值和来源见 [内置程序说明](third_party/universal-ctags/README.md)。
+要强制使用 Ctags，可指定 `--symbols ctags`。此时缺少 Ctags 或有源文件不受支持都会报错。生成过程中发生的输入输出错误或无效 JSON 也会报错，保留之前的结果。API 路由和文件分类继续由生成器处理。版本、校验值和来源见 [内置程序说明](third_party/universal-ctags/README.md)。
 
 ## `ai-code-index`
 

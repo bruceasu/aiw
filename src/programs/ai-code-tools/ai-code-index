@@ -364,37 +364,37 @@ def insert_records(conn: sqlite3.Connection, records: list[dict[str, Any]], repo
 
 def find_generator(repo_dir: Path) -> list[str] | None:
     from shutil import which
-    global_cmd = which("generate-ai-index")
-    if global_cmd:
-        return [global_cmd]
     bundled_generator = Path(__file__).resolve().with_name("generate-ai-index")
     if bundled_generator.is_file():
         return [sys.executable, str(bundled_generator)]
     plugin_generator = Path(__file__).resolve().with_name("aiw-ai-gen-index.py")
     if plugin_generator.is_file():
         return [sys.executable, str(plugin_generator)]
+    global_cmd = which("generate-ai-index")
+    if global_cmd:
+        return [global_cmd]
     local_py = repo_dir / "scripts" / "generate-ai-index.py"
     if local_py.exists():
         return [sys.executable, str(local_py)]
     return None
 
 
-def run_generator_for_repo(repo_dir: Path) -> None:
+def run_generator_for_repo(repo_dir: Path, symbols: str | None = None) -> None:
     cmd = find_generator(repo_dir)
     if not cmd:
-        print("warning: generate-ai-index not found in PATH, beside the bundled command or plugin, or in repo-local scripts/", file=sys.stderr)
-        return
-    subprocess.run(cmd + ["--root", str(repo_dir)], check=False)
+        raise FileNotFoundError("generate-ai-index not found beside the indexer, in PATH or in repo-local scripts/")
+    options = ["--symbols", symbols] if symbols else []
+    subprocess.run([*cmd, "--root", str(repo_dir), *options], check=True)
 
 
-def scan_repo(repo_path: str, run_generator: bool = False) -> int:
+def scan_repo(repo_path: str, run_generator: bool = False, symbols: str | None = None) -> int:
     repo_path = normalize_repo_path(repo_path)
     repo_dir = Path(repo_path)
     if not repo_dir.exists():
         raise SystemExit(f"repo path not found: {repo_path}")
 
     if run_generator:
-        run_generator_for_repo(repo_dir)
+        run_generator_for_repo(repo_dir, symbols)
 
     repos = load_repos()
     repo = next((r for r in repos if r["path"] == repo_path), None)
@@ -635,20 +635,24 @@ def cmd_repo_remove(args: argparse.Namespace) -> None:
 
 
 def cmd_scan(args: argparse.Namespace) -> None:
-    count = scan_repo(args.path, run_generator=args.run_generator)
+    count = scan_repo(args.path, run_generator=args.run_generator, symbols=args.symbols)
     print(f"indexed {count} records from {normalize_repo_path(args.path)}")
 
 
 def cmd_update(args: argparse.Namespace) -> None:
     total = 0
+    failed = False
     for repo in load_repos():
         try:
-            count = scan_repo(repo["path"], run_generator=args.run_generator)
+            count = scan_repo(repo["path"], run_generator=args.run_generator, symbols=args.symbols)
             total += count
             print(f"indexed {count} records from {repo['name']}")
         except Exception as e:
+            failed = True
             print(f"error indexing {repo.get('path')}: {e}", file=sys.stderr)
     print(f"total indexed records: {total}")
+    if failed:
+        raise SystemExit(1)
 
 
 def cmd_search(args: argparse.Namespace) -> None:
@@ -711,14 +715,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("path", help="仓库路径")
     p.set_defaults(func=cmd_repo_remove)
 
-    p = sub.add_parser("scan", help="扫描并更新一个仓库的全局索引")
-    p.add_argument("path", help="仓库路径")
-    p.add_argument("--run-generator", action="store_true", help="先运行 PATH 中的 generate-ai-index 或仓库 scripts/generate-ai-index.py")
-    p.set_defaults(func=cmd_scan)
+    scan = sub.add_parser("scan", help="扫描并更新一个仓库的全局索引")
+    scan.add_argument("path", help="仓库路径")
+    scan.set_defaults(func=cmd_scan)
 
-    p = sub.add_parser("update", help="刷新所有已注册仓库的全局索引")
-    p.add_argument("--run-generator", action="store_true", help="逐个运行 PATH 中的 generate-ai-index 或仓库 scripts/generate-ai-index.py")
-    p.set_defaults(func=cmd_update)
+    update = sub.add_parser("update", help="刷新所有已注册仓库的全局索引")
+    update.set_defaults(func=cmd_update)
+    for command in (scan, update):
+        command.add_argument("--run-generator", action="store_true", help="先运行生成器，优先使用随工具安装的版本")
+        command.add_argument("--symbols", choices=("auto", "ctags", "builtin"),
+                             help="与 --run-generator 一起选择符号来源；默认优先 Ctags，builtin 只用纯 Python")
 
     p = sub.add_parser("search", help="列出匹配的索引记录")
     p.add_argument("query", help="关键词或问题描述")
@@ -747,6 +753,8 @@ def main() -> None:
     if not hasattr(args, "func"):
         parser.print_help()
         return
+    if getattr(args, "symbols", None) and not args.run_generator:
+        parser.error("--symbols requires --run-generator")
     args.func(args)
 
 
