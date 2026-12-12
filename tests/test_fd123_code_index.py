@@ -132,6 +132,47 @@ class CodeIndexTest(unittest.TestCase):
         self.assertIn("rejected", self.cli(INDEXER, "update", success=False).stderr)
         self.assertEqual(self.titles(), {"before"})
 
+    def test_registration_and_commit_failures_preserve_previous_records(self):
+        self.index.mkdir()
+        (self.index / "files.jsonl").touch()
+        (self.index / "apis.jsonl").touch()
+        symbols = self.index / "symbols.jsonl"
+        symbols.write_bytes(b'{"file":"old.py","name":"before"}\n')
+        self.cli(INDEXER, "scan", self.repo)
+        # An unregistered path can still have old search results.
+        registry = self.store / "repos.json"
+        previous = [{"name": "other", "path": str(self.home / "other")}]
+        registry.write_text(json.dumps(previous), encoding="utf-8")
+        db_path = self.store / "db.sqlite"
+        scan = runpy.run_path(str(SRC / "programs/ai-code-tools/ai-code-index"))["scan_repo"]
+        with patch.dict(scan.__globals__, APP_DIR=self.store, REPOS_JSON=registry, DB_PATH=db_path):
+            for replacement in (b"", b'{"file":"new.py","name":"after"}\n'):
+                symbols.write_bytes(replacement)
+                with patch.object(Path, "replace", side_effect=OSError("registry failed")):
+                    with self.assertRaisesRegex(OSError, "registry failed"):
+                        scan(str(self.repo))
+                self.assertEqual(self.titles(), {"before"})
+                self.assertEqual(json.loads(registry.read_text(encoding="utf-8")), previous)
+
+            # A deferred constraint fails only when SQLite commits, after registration.
+            db = sqlite3.connect(db_path)
+            self.addCleanup(db.close)
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("CREATE TABLE pinned(id INTEGER REFERENCES records(id) "
+                       "DEFERRABLE INITIALLY DEFERRED)")
+            db.execute("INSERT INTO pinned SELECT id FROM records")
+            db.commit()
+            with patch.dict(scan.__globals__, open_db=lambda: db):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    scan(str(self.repo))
+            self.assertEqual(self.titles(), {"before"})
+            self.assertEqual(json.loads(registry.read_text(encoding="utf-8")), previous)
+
+        registry.write_bytes(b"{")
+        self.assertIn("repos.json", self.cli(INDEXER, "scan", self.repo, success=False).stderr)
+        self.assertEqual(registry.read_bytes(), b"{")
+        self.assertEqual(self.titles(), {"before"})
+
     @unittest.skipUnless(NATIVE, "bundled Ctags requires Windows or Linux x64")
     def test_bundled_ctags_preserves_scopes_and_definitions(self):
         (self.repo / "types.ts").write_text(

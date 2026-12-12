@@ -1,7 +1,7 @@
 # FD-123: Fix Ctags indexing and generator failure handling
 
 **Status:** In Progress
-**Revision:** 1
+**Revision:** 3
 **Priority:** Medium
 **Review policy:** Independent
 **Evidence policy:** Markdown
@@ -23,6 +23,7 @@
 - [x] 1.1 修复生成器的输入筛选、符号映射、定义位置和解析错误处理。
 - [x] 1.2 保护旧检索记录，隔离批量更新失败，保留无签名符号的作用域。
 - [x] 1.3 补充回归用例和使用说明，核对调用链、差异及编译结果。
+- [x] 1.4 根据首轮审查，确保新登记保存失败时回滚空索引或非空索引的替换。
 
 ## Acceptance
 
@@ -41,9 +42,12 @@
 - `python -B -c` 调用内存 `compile()` 检查两个脚本和该回归文件，退出码 0。根目录编译脚本只覆盖 Go。未在 Linux 运行，未执行全库测试、打包、安装、格式化或发布。提取完成后的多文件写出仍不保证原子性。
 - 用 `git diff --cached --full-index --unified=2` 核对本次 9 个文件。基于 `38b8a80` 的测试快照对应生成器 `7362401a40ec`、导入器 `9d89a846f60f` 和回归文件 `b51c5258130c` 三个 Git blob。
 
+- 首轮独立审查检查了 `f43c59e`。新仓库登记保存失败时，SQLite 可能已经替换记录，需修订后集中复核。详见[审查报告](reviews/FD-123-review-1.md)。
+- Worker 会话 `fd123-worker-2c97b8e1` 已处理 `FD-123-000003-changes-requested`。两个快照分支共用事务边界，登记写入失败会回滚数据库。按授权复跑同一条命令，7 项全部通过。见[修订记录](reports/FD-123-implementation.md)。
+
 ## TODO
 
-实现和回归用例已完成。按独立审查结果处理本地归档，不推送。
+首轮问题已修复，待复核登记与提交失败路径后本地归档。不推送。
 
 ## Sources
 

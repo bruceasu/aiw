@@ -36,6 +36,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any, Iterable
 
 
@@ -100,16 +101,25 @@ def ensure_app_dir() -> None:
 
 
 def read_json(path: Path, default: Any) -> Any:
-    if not path.exists():
-        return default
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
+    except FileNotFoundError:
         return default
+    except ValueError as error:
+        raise ValueError(f"invalid JSON in {path}: {error}") from error
 
 
 def write_json(path: Path, data: Any) -> None:
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # A failed registry write must not truncate the previous registrations.
+    temp = NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False)
+    temp_path = Path(temp.name)
+    try:
+        with temp:
+            json.dump(data, temp, ensure_ascii=False, indent=2)
+            temp.write("\n")
+        temp_path.replace(path)
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 def repo_name_from_path(path: Path) -> str:
@@ -122,7 +132,13 @@ def normalize_repo_path(path: str | Path) -> str:
 
 def load_repos() -> list[dict[str, Any]]:
     ensure_app_dir()
-    return read_json(REPOS_JSON, [])
+    repos = read_json(REPOS_JSON, [])
+    if not isinstance(repos, list) or any(
+        not isinstance(repo, dict) or not isinstance(repo.get("path"), str) or not repo["path"]
+        or not isinstance(repo.get("name"), str) for repo in repos
+    ):
+        raise ValueError(f"invalid repository list: {REPOS_JSON}")
+    return repos
 
 
 def save_repos(repos: list[dict[str, Any]]) -> None:
@@ -375,13 +391,11 @@ def make_record(source: str, repo: dict[str, Any], row: dict[str, Any]) -> dict[
 def insert_records(conn: sqlite3.Connection, records: list[dict[str, Any]], repo_path: str) -> None:
     conn.execute("DELETE FROM records WHERE repo_path = ?", (repo_path,))
     if not records:
-        conn.commit()
         return
     keys = list(records[0].keys())
     placeholders = ",".join("?" for _ in keys)
     sql = f"INSERT INTO records ({','.join(keys)}) VALUES ({placeholders})"
     conn.executemany(sql, [[r.get(k, None) for k in keys] for r in records])
-    conn.commit()
 
 
 def find_generator(repo_dir: Path) -> list[str] | None:
@@ -431,13 +445,21 @@ def scan_repo(repo_path: str, run_generator: bool = False, symbols: str | None =
             records.append(make_record(source, repo, row))
 
     conn = open_db()
+    registered = False
     try:
-        insert_records(conn, records, repo_path)
+        # Both empty and populated snapshots stay uncommitted until registration succeeds.
+        with conn:
+            insert_records(conn, records, repo_path)
+            if new_repo:
+                save_repos([*repos, repo])
+                registered = True
+    except sqlite3.Error:
+        if registered:
+            # SQLite failed to commit after the registry was replaced.
+            save_repos(repos)
+        raise
     finally:
         conn.close()
-    if new_repo:
-        repos.append(repo)
-        save_repos(repos)
     return len(records)
 
 
@@ -786,7 +808,10 @@ def main() -> None:
         return
     if getattr(args, "symbols", None) and not args.run_generator:
         parser.error("--symbols requires --run-generator")
-    args.func(args)
+    try:
+        args.func(args)
+    except (OSError, ValueError) as error:
+        raise SystemExit(str(error)) from error
 
 
 if __name__ == "__main__":
