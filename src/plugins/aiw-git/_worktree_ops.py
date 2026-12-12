@@ -90,8 +90,16 @@ def check_target(trees: list[Worktree], target: Worktree) -> None:
 def resolve_target(trees: list[Worktree], value: str) -> Worktree:
     if not value.strip():
         raise WorktreeError("specify a worktree path or local branch")
-    path = Path(os.path.abspath(os.path.expanduser(value)))
-    matches = [tree for tree in trees if path == tree.path or tree.branch == value]
+    # A directory alias may resolve to a different checkout from a branch
+    # with the same spelling. Always operate on the registered path itself.
+    try:
+        path = Path(value).expanduser()
+        absolute = Path(os.path.abspath(path))
+        resolved = path.resolve()
+        matches = [tree for tree in trees if tree.branch == value or tree.path == absolute
+                   or tree.path.resolve() == resolved]
+    except RuntimeError as error:
+        raise WorktreeError(f"cannot resolve worktree path {value!r}: {error}") from error
     if not matches:
         raise WorktreeError(f"no registered worktree for {value!r}; inspect git worktree list")
     if len(matches) != 1:
@@ -114,15 +122,36 @@ def check_operation(tree: Worktree, *, saving: bool = False) -> bool:
 
 
 def changed_paths(tree: Worktree, *, ignored: bool = False) -> set[Path]:
-    args = ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all",
+    args = ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all",
             "--ignore-submodules=none"]
     if ignored:
         args.append("--ignored=matching")
     return {Path(record[3:]) for record in output(tree.path, *args).split("\0") if record}
 
 
+def protected_paths(tree: Worktree) -> set[Path]:
+    """Status can omit assume-unchanged (lowercase) and skip-worktree (S) entries."""
+    paths = set()
+    for entry in output(tree.path, "ls-files", "-v", "-z").split("\0"):
+        if not entry or not (entry[0].islower() or entry[0] == "S"):
+            continue
+        path = Path(entry[2:])
+        if entry[0] in {"S", "s"}:
+            try:
+                (tree.path / path).lstat()
+            except FileNotFoundError:
+                # A sparse checkout normally omits these files altogether.
+                continue
+        paths.add(path)
+    return paths
+
+
 def require_clean(tree: Worktree, *, removing: bool = False) -> None:
     check_operation(tree)
+    protected = protected_paths(tree)
+    if protected:
+        raise WorktreeError(f"cannot verify local contents of {min(protected)} in {tree.path}; "
+                            "inspect assume-unchanged and skip-worktree flags with git ls-files -v")
     paths = changed_paths(tree, ignored=removing)
     if paths:
         note = " (including ignored files)" if removing else ""
@@ -197,7 +226,7 @@ def delivery_paths(path: Path, before: str, tree: str) -> bytes:
 
 def check_overlap(primary: Worktree, paths: bytes) -> None:
     # Include ignored paths so that checkout cannot silently overwrite local data.
-    local = changed_paths(primary, ignored=True)
+    local = protected_paths(primary) | changed_paths(primary, ignored=True)
     parents = {parent for path in local for parent in path.parents}
     for raw in paths.split(b"\0"):
         if raw:

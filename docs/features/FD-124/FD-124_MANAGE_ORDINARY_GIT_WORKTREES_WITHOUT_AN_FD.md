@@ -1,7 +1,7 @@
 # FD-124: Manage ordinary Git worktrees without an FD
 
 **Status:** In Progress
-**Revision:** 1
+**Revision:** 3
 **Priority:** Medium
 **Review policy:** Independent
 **Evidence policy:** Markdown
@@ -32,6 +32,7 @@
 - [x] 1.3 補齊四個指令的說明、範例、文件、規格與離線回歸用例。
 - [x] 1.4 核對實際變更、執行編譯檢查並準備獨立審查證據。
 - [x] 1.5 實作目標選擇、儲存與同步，按已確認的 CLI 用法接入四個入口。
+- [x] 1.6 依首輪審查加強特殊索引標記的保護，並拒絕目錄連結與分支指向不同工作樹的情況。
 
 ## Acceptance
 
@@ -49,10 +50,12 @@
 - 用 `python -B -c` 的 `compile()` 在記憶體編譯四個入口、共用模組及測試檔，退出碼 0。根目錄編譯腳本只涵蓋 Go。原始結果保留在本次會話。未執行全庫測試、Linux 實測、打包、安裝、發布或推送。
 - 用 `git diff --cached --full-index --unified=1` 核對基於 `5e36306` 的 13 個檔案。測試版本對應共用模組 `d7e7138190d4`、四個入口 `50acb5eb8209`、`5959833865a0`、`798056d358dc`、`1c3ea1e16f0e` 和用例 `3151f6034db5` 的 Git blob。
 - Git 的提交與清理分成多步驟。若本機 hook 拒絕提交或系統中斷，須依輸出核對暫存區、提交及剩餘工作樹，指令不會強制重設使用者的修改。
+- [首輪獨立審查](reviews/FD-124-review-1.md) 檢查了 `5f5a4dd`，要求修正索引標記隱藏本機改動及目錄連結造成的目標歧義。
+- Worker 會話 `fd124-worker-67bd90a1` 處理 `FD-124-000003-changes-requested`，補上兩項保護及文件。使用者另行授權同一命令復跑一次，9 項全部通過。詳見[修訂及驗證記錄](reports/FD-124-implementation.md)。
 
 ## TODO
 
-實作及聚焦驗證已完成，待獨立審查後本地歸檔，不推送。
+首輪兩項發現已修正，等待集中複核後本地歸檔。不推送。
 
 ## Sources
 

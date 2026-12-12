@@ -2,11 +2,13 @@
 
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 
 PLUGIN = Path(__file__).resolve().parents[1] / "src/plugins/aiw-git"
@@ -75,6 +77,52 @@ class GenericWorktreeTests(unittest.TestCase):
         self.git("worktree", "add", "-b", "feature/FD-999", "../managed")
         self.assertIn("aiw git wt", self.cli("delete-wt", "../managed", fails=True))
         self.assertIn("FD-999", self.git("worktree", "list"))
+
+    def test_directory_alias_conflicting_with_branch_is_ambiguous(self):
+        ops = runpy.run_path(str(PLUGIN / "_worktree_ops.py"))
+        tree = ops["Worktree"]
+        other = self.root.parent / "other"
+        trees = [tree(self.root, "main", "one", False), tree(self.linked, BRANCH, "two", False),
+                 tree(other, "other", "three", False)]
+        original = Path.resolve
+
+        def resolve_alias(path, *args, **kwargs):
+            # Model a symlink or junction without requiring Windows link privileges.
+            if path == Path(BRANCH):
+                return other
+            return original(path, *args, **kwargs)
+
+        with patch.object(Path, "resolve", resolve_alias):
+            with self.assertRaisesRegex(ops["WorktreeError"], "ambiguous"):
+                ops["resolve_target"](trees, BRANCH)
+
+    def test_index_flags_cannot_hide_local_files_from_cleanup_or_sync(self):
+        self.cli("new-wt", BRANCH, self.linked)
+        shared = self.linked / "shared.txt"
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag=flag):
+                self.git("update-index", f"--{flag}", "shared.txt", cwd=self.linked)
+                shared.write_text("local only\n", encoding="utf-8")
+                flags = self.git("ls-files", "-v", cwd=self.linked)
+                for name in ("delete-wt", "merge-wt", "sync-to-wt"):
+                    self.assertIn("cannot verify local contents", self.cli(name, BRANCH, fails=True))
+                self.assertEqual(self.git("ls-files", "-v", cwd=self.linked), flags)
+                self.assertEqual(shared.read_text(), "local only\n")
+                self.git("update-index", f"--no-{flag}", "shared.txt", cwd=self.linked)
+                shared.write_text("base\n", encoding="utf-8")
+
+    def test_hidden_primary_edit_blocks_overlapping_delivery(self):
+        self.cli("new-wt", BRANCH, self.linked)
+        (self.linked / "shared.txt").write_text("incoming\n", encoding="utf-8")
+        self.cli("save-wt", BRANCH, "change shared file")
+        self.git("update-index", "--assume-unchanged", "shared.txt")
+        (self.root / "shared.txt").write_text("hidden edit\n", encoding="utf-8")
+        before = self.git("rev-parse", "HEAD")
+        self.assertIn("overlaps", self.cli("merge-wt", BRANCH, fails=True))
+        self.assertEqual(self.git("rev-parse", "HEAD"), before)
+        self.assertEqual(self.git("ls-files", "-v", "shared.txt"), "h shared.txt")
+        self.assertEqual((self.root / "shared.txt").read_text(), "hidden edit\n")
+        self.assertTrue(self.linked.is_dir())
 
     def test_save_sync_and_squash_preserve_primary_index(self):
         (self.root / ".wt").mkdir()

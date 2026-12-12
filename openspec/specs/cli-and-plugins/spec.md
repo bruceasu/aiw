@@ -83,7 +83,11 @@ Each command MUST accept a registered worktree root path or a local branch
 name. A relative path is relative to the invoking directory. The commands
 MUST reject ambiguous matches, the primary checkout, unregistered targets,
 detached or locked targets and the reserved FD worktree paths and branches.
-They MUST NOT require or create FD records.
+Directory aliases MUST be resolved when checking for ambiguous targets.
+These commands MUST NOT require or create FD records. When index flags such
+as assume-unchanged or skip-worktree can hide local contents, synchronization
+and removal MUST preserve those files. Squash delivery MUST reject overlapping
+primary edits without clearing the flags.
 
 #### Scenario: Save and synchronize an ordinary worktree
 
