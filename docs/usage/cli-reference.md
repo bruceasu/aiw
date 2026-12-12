@@ -850,6 +850,12 @@ Options:
 
 ## 8. `aiw git wt <subcommand>`
 
+For [ordinary Git worktrees without an FD](aiw-git-worktrees.md), use
+`aiw git new-wt <branch> <path>`, then `aiw git save-wt <target> "<message>"`,
+`aiw git sync-to-wt <target> [branch]`, `aiw git merge-wt <target>` or
+`aiw git delete-wt <target>`. The target is a registered worktree root or a
+local branch name. Check the primary checkout's current branch before merging.
+
 `aiw git wt` is the canonical FD worktree interface and accepts numbered FD IDs.
 It reads the parent branch, feature branch, and worktree path from
 `.ai/fd/<fd-id>/workspace.json`; Task IDs are rejected.
@@ -859,6 +865,9 @@ It reads the parent branch, feature branch, and worktree path from
 | `add <fd-id>` | Create `feature/<fd-id>` at `.wt/<fd-id>` and record its coordinates |
 | `status <fd-id>` | Show the parent and FD worktree status |
 | `commit <fd-id> "message"` | Stage and commit changes in the FD worktree |
+| `sync <fd-id> [branch]` | Merge a local branch into the FD worktree |
+| `cherry-pick <fd-id> <commit-id>` | Apply a specified commit in the FD worktree |
+| `delete <fd-id>` | Remove the FD worktree and its feature branch |
 | `local-merge <fd-id>` | Squash-deliver one commit, recover conflicts in the FD worktree, and clean up after verified delivery |
 | `list` | List registered Git worktrees |
 

@@ -75,6 +75,42 @@ when an operation conflicts.
 - **WHEN** a user invokes the removed `aiw wf` command
 - **THEN** AIW does not advertise it as a supported command
 
+### Requirement: Manage ordinary Git worktrees without an FD
+
+The Git plugin MUST expose `save-wt`, `delete-wt`, `merge-wt` and `sync-to-wt`
+for ordinary linked worktrees created with `aiw git new-wt` or native Git.
+Each command MUST accept a registered worktree root path or a local branch
+name. A relative path is relative to the invoking directory. The commands
+MUST reject ambiguous matches, the primary checkout, unregistered targets,
+detached or locked targets and the reserved FD worktree paths and branches.
+They MUST NOT require or create FD records.
+
+#### Scenario: Save and synchronize an ordinary worktree
+
+- **WHEN** `aiw git save-wt <target> "<message>"` succeeds
+- **THEN** tracked changes and non-ignored untracked files are committed only in the target
+- **AND** unresolved conflict entries MUST prevent automatic staging and committing.
+
+- **WHEN** `aiw git sync-to-wt <target> [branch]` runs
+- **THEN** Git merges the given local branch, or the primary checkout's current branch by default, into the clean target
+- **AND** a conflict MUST remain in the target for resolution.
+
+#### Scenario: Squash to the current primary branch
+
+- **WHEN** `aiw git merge-wt <target>` delivers a clean target
+- **THEN** the primary checkout MUST receive one squash commit with the original primary HEAD as its sole parent
+- **AND** unrelated local changes and staging MUST be preserved and excluded from the commit
+- **AND** overlapping local edits MUST stop delivery before checkout
+- **AND** cleanup MUST verify the resulting tree, parent and `Worktree-Source` against the source commit before removing the worktree and branch
+- **AND** retrying a verified delivery with the same source MUST NOT create another squash.
+
+#### Scenario: Delete an ordinary worktree
+
+- **WHEN** `aiw git delete-wt <target>` runs
+- **THEN** both the worktree and branch MUST be retained if the target commit is not an ancestor of the primary checkout's current HEAD
+- **AND** uncommitted, untracked or ignored files MUST prevent removal
+- **AND** a successful operation removes the specified worktree and its local branch.
+
 ### Requirement: 代码索引按仓库完整导入
 
 `aiw ai-code-index scan` 和 `update` 在替换某个仓库的检索记录前，MUST 确认该仓库
