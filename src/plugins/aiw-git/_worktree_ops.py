@@ -158,6 +158,32 @@ def require_clean(tree: Worktree, *, removing: bool = False) -> None:
         raise WorktreeError(f"{tree.path} must be clean{note}; inspect {min(paths)}")
 
 
+def status(primary: Worktree, target: Worktree) -> None:
+    verify_checkout(primary, primary)
+    behind, ahead = output(target.path, "rev-list", "--left-right", "--count",
+                           f"{primary.head}...{target.head}", "--").split()
+    changes = output(target.path, "--no-optional-locks", "status", "--porcelain=v1",
+                     "--untracked-files=all", "--ignored=matching", "--ignore-submodules=none")
+    hidden = protected_paths(target)
+    print(f"Worktree: {target.path}")
+    print(f"Branch: {target.branch} ({target.head[:12]})")
+    print(f"Primary: {primary.branch} ({primary.head[:12]})")
+    print(f"Ahead: {ahead}  Behind: {behind}")
+    if hidden:
+        print(f"Unverified: {len(hidden)} path(s) with index flags. Inspect git ls-files -v.")
+    if changes:
+        print(changes)
+
+
+def diff(primary: Worktree, target: Worktree, mode: str | None) -> int:
+    verify_checkout(primary, primary)
+    # Stream potentially large patches, including their original line endings.
+    args = ["git", "--no-pager", "--no-optional-locks", "diff", "--no-ext-diff", "--no-textconv"]
+    if mode:
+        args.append(mode)
+    return subprocess.run([*args, f"{primary.head}...{target.head}", "--"], cwd=target.path).returncode
+
+
 def save(target: Worktree, message: str) -> None:
     if not message.strip() or "\n" in message or "\r" in message:
         raise WorktreeError("commit message must be a non-empty single line")
@@ -256,14 +282,14 @@ def merge(primary: Worktree, target: Worktree) -> None:
     if tree is None:
         if prior or changed_paths(primary):
             raise WorktreeError("merge conflict; primary checkout preserved. "
-                                "Use aiw git sync-to-wt to resolve conflicts in the linked worktree.")
+                                "Use aiw git worktree sync to resolve conflicts in the linked worktree.")
         print("Merge conflict; syncing the primary branch into the linked worktree for resolution.")
         sync(primary, target, primary.branch)
-        raise WorktreeError("review the synchronized worktree and rerun merge-wt")
+        raise WorktreeError("review the synchronized worktree and rerun aiw git worktree merge")
 
     paths = delivery_paths(root, before, tree)
     if not paths:
-        raise WorktreeError("no changes to squash; use delete-wt if the branch is already merged")
+        raise WorktreeError("no changes to squash; use aiw git worktree delete if the branch is already merged")
     check_overlap(primary, paths)
     if prior:
         print(f"Found prior delivery {prior}; verifying before cleanup.")
@@ -300,31 +326,26 @@ def commit_paths(root: Path, paths: bytes, subject: str, marker: str) -> str:
     return result.stdout.decode("utf-8", "replace").rstrip()
 
 
-def main(meta: dict, argv: list[str]) -> int:
-    command = meta["name"]
-    parser = argparse.ArgumentParser(prog=f"aiw git {command}", description=meta["long"])
-    parser.add_argument("target", help=meta["args"][0]["description"])
-    if command == "save-wt":
-        parser.add_argument("message", help=meta["args"][1]["description"])
-    elif command == "sync-to-wt":
-        parser.add_argument("branch", nargs="?", help=meta["args"][1]["description"])
+def main(args: argparse.Namespace) -> int:
+    command = args.command
     try:
-        args = parser.parse_args(argv)
         trees = worktrees()
         target = resolve_target(trees, args.target)
-        if command == "save-wt":
+        if command == "status":
+            status(trees[0], target)
+        elif command == "diff":
+            return diff(trees[0], target, args.format)
+        elif command == "save":
             save(target, args.message)
-        elif command == "sync-to-wt":
+        elif command == "sync":
             sync(trees[0], target, args.branch)
-        elif command == "delete-wt":
+        elif command == "delete":
             remove(trees[0], target)
-        elif command == "merge-wt":
+        elif command == "merge":
             merge(trees[0], target)
         else:
             raise WorktreeError(f"unknown worktree command: {command}")
         return 0
-    except SystemExit as error:
-        return int(error.code or 0)
     except (WorktreeError, OSError, ValueError) as error:
-        print(f"{command}: {error}", file=sys.stderr)
+        print(f"worktree {command}: {error}", file=sys.stderr)
         return 1

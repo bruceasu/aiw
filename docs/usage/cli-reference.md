@@ -851,10 +851,23 @@ Options:
 ## 8. `aiw git wt <subcommand>`
 
 For [ordinary Git worktrees without an FD](aiw-git-worktrees.md), use
-`aiw git new-wt <branch> <path>`, then `aiw git save-wt <target> "<message>"`,
-`aiw git sync-to-wt <target> [branch]`, `aiw git merge-wt <target>` or
-`aiw git delete-wt <target>`. The target is a registered worktree root or a
-local branch name. Check the primary checkout's current branch before merging.
+`aiw git worktree`. Run `aiw git help worktree` for the extensions and
+`aiw git worktree --help` for Git's own help. Native commands such as
+`list` and `remove`, and unknown subcommands, go directly to Git.
+
+```text
+aiw git worktree new <branch> <path> [--base REV | --existing] [--move-changes]
+aiw git worktree status <target>
+aiw git worktree diff <target> [--stat | --name-only]
+aiw git worktree save <target> "<message>"
+aiw git worktree sync <target> [branch]
+aiw git worktree merge <target>
+aiw git worktree delete <target>
+```
+
+Use a registered worktree root or local branch name as the target. Check the
+primary checkout's current branch before merging. Native `remove` keeps the
+branch. The `delete` extension also removes the merged local branch.
 
 `aiw git wt` is the canonical FD worktree interface and accepts numbered FD IDs.
 It reads the parent branch, feature branch, and worktree path from

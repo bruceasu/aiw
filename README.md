@@ -31,7 +31,7 @@ aiw 是面向 AI 辅助开发的命令行工具。它将需求讨论、工程设
 | 把目标变成可执行工作 | 编号 FD 记录方案、工作项、验收要求和待决问题 |
 | 让角色接得上 | 显式 handoff、回执和日志支持交接与恢复 |
 | 给实现划定工作区 | `aiw git wt` 管理 FD 专用分支、worktree 和本地交付 |
-| 独立开发普通 Git 分支 | [一般工作树](docs/usage/aiw-git-worktrees.md)支持 `new-wt`、`save-wt`、`sync-to-wt`、`merge-wt` 和 `delete-wt`，无需 FD |
+| 独立开发普通 Git 分支 | [`aiw git worktree`](docs/usage/aiw-git-worktrees.md) 支持 `new`、`status`、`diff`、`save`、`sync`、`merge`、`delete`，保留 Git 原生命令，无需 FD |
 | 复用工作方法 | Skills 为宿主 Agent 提供澄清、设计、实现和审查流程 |
 | 定位代码定义和 API 路由 | 用 [代码索引工具](src/programs/ai-code-tools/README.md) 生成仓库索引，并在本机跨仓库检索 |
 | 接入辅助工具 | 插件扩展 Git、AI 使用问答、翻译和其他开发工具 |

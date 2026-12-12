@@ -11,6 +11,13 @@ structured built-in inventory and root shell completion. Their --help and
 
 AIW MUST expose help text whose command names, aliases, subcommand forms, argument shapes, and documented options match the commands accepted by the source-code dispatch and validation paths.
 
+#### Scenario: Ordinary worktree extensions preserve native help
+
+- **WHEN** a user runs `aiw git help worktree`
+- **THEN** help lists the AIW extensions and explains native Git forwarding
+- **AND** `aiw git help worktree <extension>` and `aiw git worktree <extension> --help` show the same accepted arguments
+- **AND** `aiw git worktree --help` and help flags on native or unknown subcommands MUST go to Git.
+
 #### Scenario: FD worktree help matches the command surface
 
 - **WHEN** a user requests `aiw git wt` help

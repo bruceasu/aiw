@@ -10,31 +10,6 @@ import uuid
 from pathlib import Path
 
 
-META = {
-    "name": "new-wt",
-    "short": "Create a worktree and optionally move current changes into it.",
-    "long": (
-        "Creates a new worktree on a new or existing local branch. "
-        "Use --move-changes to move tracked and untracked changes from the "
-        "current worktree. The safety stash is kept after applying. "
-        "For a new branch in the current directory, use `git switch -c`."
-    ),
-    "usage": "aiw git new-wt <branch> <path> [--base REV] [--existing] [--move-changes]",
-    "args": [
-        {"flag": "<branch>", "description": "New branch name, or an existing local branch with --existing."},
-        {"flag": "<path>", "description": "New worktree directory; relative paths use the current directory."},
-        {"flag": "--base REV", "description": "Starting commit for a new branch (default: HEAD)."},
-        {"flag": "--existing", "description": "Use an existing local branch instead of creating one."},
-        {"flag": "--move-changes", "description": "Move tracked and untracked changes from the current worktree."},
-    ],
-    "examples": [
-        "aiw git new-wt feature/report ..\\report",
-        "aiw git new-wt feature/report ..\\report --base develop --move-changes",
-        "aiw git new-wt feature/report ..\\report --existing --move-changes",
-    ],
-}
-
-
 class WorktreeError(Exception):
     pass
 
@@ -128,7 +103,7 @@ def add_worktree(args: argparse.Namespace, invocation_dir: Path) -> int:
         print("Created worktree; there were no tracked or untracked changes to move.")
         return 0
 
-    marker = "aiw-new-wt-" + uuid.uuid4().hex
+    marker = "aiw-worktree-new-" + uuid.uuid4().hex
     saved = git(root, "stash", "push", "--include-untracked", "--message", marker)
     if saved.stdout:
         print(saved.stdout, end="")
@@ -168,26 +143,9 @@ def add_worktree(args: argparse.Namespace, invocation_dir: Path) -> int:
     return 0
 
 
-def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(
-        prog="aiw git new-wt",
-        description="Create a worktree; optionally move current tracked and untracked changes.",
-    )
-    parser.add_argument("branch", help="new branch name, or an existing local branch with --existing")
-    parser.add_argument("path", help="new worktree directory")
-    parser.add_argument("--base", help="starting commit for a new branch (default: HEAD)")
-    parser.add_argument("--existing", action="store_true", help="use an existing local branch")
-    parser.add_argument("--move-changes", action="store_true",
-                        help="move current tracked and untracked changes; keep a safety stash")
+def main(args: argparse.Namespace) -> int:
     try:
-        args = parser.parse_args(argv)
         return add_worktree(args, Path.cwd().resolve())
-    except SystemExit as error:
-        return int(error.code or 0)
-    except WorktreeError as error:
-        print(f"error: {error}", file=sys.stderr)
+    except (WorktreeError, OSError, ValueError, RuntimeError) as error:
+        print(f"worktree new: {error}", file=sys.stderr)
         return 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))

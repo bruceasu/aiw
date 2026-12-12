@@ -77,9 +77,11 @@ when an operation conflicts.
 
 ### Requirement: Manage ordinary Git worktrees without an FD
 
-The Git plugin MUST expose `save-wt`, `delete-wt`, `merge-wt` and `sync-to-wt`
-for ordinary linked worktrees created with `aiw git new-wt` or native Git.
-Each command MUST accept a registered worktree root path or a local branch
+The Git plugin MUST extend `aiw git worktree` with exactly `new`, `status`,
+`diff`, `save`, `sync`, `merge` and `delete` for ordinary linked worktrees.
+It MUST NOT register the former top-level names or `wt-*` shortcuts.
+The FD interface remains `aiw git wt`. Worktrees created by native Git are supported.
+Each command that takes a target MUST accept a registered worktree root path or a local branch
 name. A relative path is relative to the invoking directory. The commands
 MUST reject ambiguous matches, the primary checkout, unregistered targets,
 detached or locked targets and the reserved FD worktree paths and branches.
@@ -89,19 +91,39 @@ as assume-unchanged or skip-worktree can hide local contents, synchronization
 and removal MUST preserve those files. Squash delivery MUST reject overlapping
 primary edits without clearing the flags.
 
+#### Scenario: Preserve native worktree commands
+
+- **WHEN** the first argument after `aiw git worktree` is absent or does not exactly match an extension
+- **THEN** the plugin MUST forward the complete argument list to `git worktree`, including native and unknown commands, options and help flags
+- **AND** the plugin MUST preserve the invoking directory, standard streams and Git exit code
+- **AND** invalid arguments to a recognized extension MUST fail locally without retrying as a native command.
+
+#### Scenario: Create and inspect an ordinary worktree
+
+- **WHEN** `aiw git worktree new <branch> <path>` runs
+- **THEN** the plugin creates a branch from HEAD or `--base REV`, or checks out a local branch with `--existing`
+- **AND** `--move-changes` keeps a safety stash when transferring local edits.
+
+- **WHEN** `aiw git worktree status <target>` runs
+- **THEN** it shows the target, the primary branch, ahead and behind counts, local changes and a warning for potentially hidden files.
+
+- **WHEN** `aiw git worktree diff <target>` runs
+- **THEN** it shows committed changes from the merge base with the primary HEAD to the target HEAD, optionally as `--stat` or `--name-only`
+- **AND** neither inspection command may change the checkouts, indexes or branch tips.
+
 #### Scenario: Save and synchronize an ordinary worktree
 
-- **WHEN** `aiw git save-wt <target> "<message>"` succeeds
+- **WHEN** `aiw git worktree save <target> "<message>"` succeeds
 - **THEN** tracked changes and non-ignored untracked files are committed only in the target
 - **AND** unresolved conflict entries MUST prevent automatic staging and committing.
 
-- **WHEN** `aiw git sync-to-wt <target> [branch]` runs
+- **WHEN** `aiw git worktree sync <target> [branch]` runs
 - **THEN** Git merges the given local branch, or the primary checkout's current branch by default, into the clean target
 - **AND** a conflict MUST remain in the target for resolution.
 
 #### Scenario: Squash to the current primary branch
 
-- **WHEN** `aiw git merge-wt <target>` delivers a clean target
+- **WHEN** `aiw git worktree merge <target>` delivers a clean target
 - **THEN** the primary checkout MUST receive one squash commit with the original primary HEAD as its sole parent
 - **AND** unrelated local changes and staging MUST be preserved and excluded from the commit
 - **AND** overlapping local edits MUST stop delivery before checkout
@@ -110,7 +132,7 @@ primary edits without clearing the flags.
 
 #### Scenario: Delete an ordinary worktree
 
-- **WHEN** `aiw git delete-wt <target>` runs
+- **WHEN** `aiw git worktree delete <target>` runs
 - **THEN** both the worktree and branch MUST be retained if the target commit is not an ancestor of the primary checkout's current HEAD
 - **AND** uncommitted, untracked or ignored files MUST prevent removal
 - **AND** a successful operation removes the specified worktree and its local branch.

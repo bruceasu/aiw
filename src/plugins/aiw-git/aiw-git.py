@@ -281,6 +281,9 @@ def main(argv):
             print_overview(commands)
             return 0
         if argv[1] in commands:
+            command = commands[argv[1]]
+            if len(argv) > 2 and argv[2] in command["meta"].get("extensions", ()):
+                return dispatch_command(command, [argv[2], "--help"])
             return print_detailed(commands, argv[1])
         return native_fallback(["git", "help", *argv[1:]], f"Help target {argv[1]}")
 
@@ -288,6 +291,13 @@ def main(argv):
     command = commands.get(subcommand)
     if command is None:
         return native_fallback(["git", *argv], f"Subcommand {subcommand}")
+    # A native command with AIW extensions owns only exact first-token matches.
+    # In particular, never consume Git's own help flags or scan path arguments.
+    extensions = command["meta"].get("extensions")
+    if extensions is not None:
+        if len(argv) < 2 or argv[1] not in extensions:
+            return native_fallback(["git", *argv], f"Subcommand {subcommand}")
+        return dispatch_command(command, argv[1:])
     if any(arg in HELP_FLAGS for arg in argv[1:]):
         return print_detailed(commands, subcommand)
     return dispatch_command(command, argv[1:])
