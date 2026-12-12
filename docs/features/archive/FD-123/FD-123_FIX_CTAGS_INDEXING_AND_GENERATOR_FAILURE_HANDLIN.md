@@ -1,7 +1,7 @@
 # FD-123: Fix Ctags indexing and generator failure handling
 
-**Status:** In Progress
-**Revision:** 3
+**Status:** Complete
+**Revision:** 5
 **Priority:** Medium
 **Review policy:** Independent
 **Evidence policy:** Markdown
@@ -44,13 +44,17 @@
 
 - 首轮独立审查检查了 `f43c59e`。新仓库登记保存失败时，SQLite 可能已经替换记录，需修订后集中复核。详见[审查报告](reviews/FD-123-review-1.md)。
 - Worker 会话 `fd123-worker-2c97b8e1` 已处理 `FD-123-000003-changes-requested`。两个快照分支共用事务边界，登记写入失败会回滚数据库。按授权复跑同一条命令，7 项全部通过。见[修订记录](reports/FD-123-implementation.md)。
+- 独立复核确认 `1e6ccd8` 已解决首轮问题。登记写入失败会回滚空与非空快照的替换，数据库提交失败时尝试恢复原登记。复核通过，详见[复核报告](reviews/FD-123-review-2.md)。
 
 ## TODO
 
-首轮问题已修复，待复核登记与提交失败路径后本地归档。不推送。
+工作项和独立审查已完成，可本地归档。不推送。
 
 ## Sources
 
 - Issue: none
 - 审查基线为 `a2402472dd0084df307953d0f88a4bb25226fc3f`，目标为 `38b8a80bd2e558d68e25b122f151531c4b422c22`。参考 FD-055、FD-121 和 FD-122。
 - 参考 `openspec/specs/` 的 cli-and-plugins、command-help-consistency 和 aiw-packages 规格，以及随包提供的 Ctags ab95af1 源码。
+
+**Completed:** 2026-12-12
+**Disposition reason:** 代码索引修复和文档已完成，7 项聚焦测试与独立复核通过。
