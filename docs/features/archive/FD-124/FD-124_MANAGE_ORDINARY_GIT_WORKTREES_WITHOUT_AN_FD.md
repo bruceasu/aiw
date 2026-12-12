@@ -1,7 +1,7 @@
 # FD-124: Manage ordinary Git worktrees without an FD
 
-**Status:** In Progress
-**Revision:** 3
+**Status:** Complete
+**Revision:** 5
 **Priority:** Medium
 **Review policy:** Independent
 **Evidence policy:** Markdown
@@ -52,12 +52,16 @@
 - Git 的提交與清理分成多步驟。若本機 hook 拒絕提交或系統中斷，須依輸出核對暫存區、提交及剩餘工作樹，指令不會強制重設使用者的修改。
 - [首輪獨立審查](reviews/FD-124-review-1.md) 檢查了 `5f5a4dd`，要求修正索引標記隱藏本機改動及目錄連結造成的目標歧義。
 - Worker 會話 `fd124-worker-67bd90a1` 處理 `FD-124-000003-changes-requested`，補上兩項保護及文件。使用者另行授權同一命令復跑一次，9 項全部通過。詳見[修訂及驗證記錄](reports/FD-124-implementation.md)。
+- [集中獨立複核](reviews/FD-124-review-2.md) 通過。已核對 `7299c38` 的索引旗標保護、主工作區交付重疊檢查、目錄連結歧義和新增用例。實體目錄連結未實測。
 
 ## TODO
 
-首輪兩項發現已修正，等待集中複核後本地歸檔。不推送。
+獨立複核已通過，待本地歸檔。不推送。
 
 ## Sources
 
 - Issue: none
 - 使用者要求一般工作樹的四個 Git 子命令。參考 FD-116、FD-051、FD-107 和 openspec/specs/ 下 cli-and-plugins、command-help-consistency、aiw-packages 的穩定規格。
+
+**Completed:** 2026-12-12
+**Disposition reason:** 一般 Git 工作樹四個指令、文件與安全保護已完成，9 項測試與獨立複核通過。
