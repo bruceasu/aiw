@@ -1,7 +1,7 @@
 # FD-125: 統一 Git worktree 擴充命令並保留原生轉發
 
-**Status:** In Progress
-**Revision:** 1  
+**Status:** Complete
+**Revision:** 3
 **Priority:** Medium
 **Review policy:** Independent
 **Evidence policy:** Markdown
@@ -41,10 +41,11 @@
 - 以 `git diff --cached --full-index --unified=1` 核對本 FD 的差異。從 Go 的 `dispatchPlugin` 追蹤至 Python 的名稱發現、說明和轉發。既有目錄打包規則會包含兩個私有模組。核對七個擴充與原生名稱沒有交集。
 - 真實 Git 比較 `list --porcelain -z`、`-h` 與未知名稱的標準輸出、錯誤及退出碼。實測 `add` 和 `remove`，以及七個擴充、索引位元組和 HEAD 保持、衝突恢復、備份 stash 和清理保護。其餘原生指令及 `--help` 的引數以模擬呼叫檢查，未啟動外部說明檢視器。
 - 未執行全套測試、打包、安裝或推送。原生子命令由本機 Git 決定行為。日後 Git 若加入與擴充同名的子命令，需要重新檢視名稱，仍可直接執行 `git worktree`。
+- 公開 CLI 變更已通過[獨立審查](reviews/FD-125-review-1.md)。審查以 `9ddf790..d298977` 為範圍，核對原生轉發、目標保護、唯讀查詢和測試證據，沒有待修正項目。
 
 ## TODO
 
-待獨立審查與本地歸檔。
+獨立審查已完成，交由 PM 辦理本地歸檔。
 
 ## Sources
 
@@ -53,3 +54,6 @@
 - `openspec/specs/cli-and-plugins/spec.md`
 - `openspec/specs/command-help-consistency/spec.md`
 - [Git worktree 原生命令](https://git-scm.com/docs/git-worktree)
+
+**Completed:** 2026-12-12
+**Disposition reason:** 已統一一般工作樹入口，保留原生 Git 轉發及 FD 介面。13 項回歸、記憶體編譯與獨立審查通過。
