@@ -75,6 +75,24 @@ when an operation conflicts.
 - **WHEN** a user invokes the removed `aiw wf` command
 - **THEN** AIW does not advertise it as a supported command
 
+### Requirement: 代码索引按仓库完整导入
+
+`aiw ai-code-index scan` 和 `update` 在替换某个仓库的检索记录前，MUST 确认该仓库
+`.ai/` 中的 `symbols.jsonl`、`apis.jsonl` 和 `files.jsonl` 都存在且可完整解析。
+零字节文件表示该类记录为空。每一行都必须是包含非空 `file` 的 UTF-8 JSON 对象。
+符号记录还需要非空 `name`，API 记录还需要非空 `path`。
+
+#### Scenario: 缺失或损坏的索引不覆盖旧记录
+
+- **WHEN** 仓库目录不可用、指定的生成器失败、缺少任一索引文件或记录格式错误
+- **THEN** 命令 MUST 报告失败并保留该仓库的旧检索记录
+- **AND** `update` MUST 继续处理其他已登记仓库，并在处理结束后返回非零状态
+
+#### Scenario: 有效空索引清除过期记录
+
+- **WHEN** 三份索引文件都存在且均为零字节
+- **THEN** 成功导入后，该仓库的检索记录 MUST 为空，其他仓库不受影响
+
 ### Requirement: Guided Git patch creation and application
 
 `aiw git patch create FILE.patch` MUST export tracked staged and unstaged changes as a binary-capable patch and a companion Markdown guide with a change summary. `--staged` and `--worktree` MUST restrict the source to that respective diff. It MUST NOT silently include untracked files or overwrite an existing patch or guide. Empty diffs MUST fail clearly.

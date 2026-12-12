@@ -130,7 +130,7 @@ def should_skip(path: Path) -> bool:
 
 def walk_sources(root: Path) -> Iterable[Path]:
     for path in root.rglob("*"):
-        if path.is_file() and path.suffix in SOURCE_EXTS and not should_skip(path):
+        if path.suffix in SOURCE_EXTS and not should_skip(path.relative_to(root)) and path.is_file():
             yield path
 
 
@@ -281,7 +281,7 @@ def detect_modules(root: Path) -> list[str]:
     modules = []
     for marker in ["pom.xml", "build.gradle", "build.gradle.kts", "package.json", "pyproject.toml", "go.mod", "bun.lockb", "bun.lock"]:
         for f in root.rglob(marker):
-            if should_skip(f):
+            if should_skip(f.relative_to(root)):
                 continue
             parent = f.parent
             name = "." if parent == root else rel(parent, root)
@@ -367,7 +367,7 @@ def java_symbols(text: str, rpath: str, index: Index, class_match: re.Match,
             continue
         params = re.sub(r"\s+", " ", mm.group(2).strip())
         signature = short_signature(f"{method_name}({params})")
-        start = line_no(text, mm.start())
+        start = line_no(text, mm.start(1))
         open_pos = text.find("{", mm.end() - 1)
         end = find_block_end_line(text, open_pos) if open_pos >= 0 else start
         index.symbols.append(
@@ -399,7 +399,7 @@ def parse_java(text: str, rpath: str, index: Index, tags: list[Symbol] | None) -
         return
 
     class_name = class_match.group(4)
-    class_line = line_no(text, class_match.start())
+    class_line = line_no(text, class_match.start(4))
 
     before_class = text[:class_match.start()]
     recent_annotations = "\n".join(before_class.splitlines()[-20:])
@@ -479,7 +479,7 @@ def go_symbols(text: str, rpath: str, index: Index, package: str) -> None:
         params = re.sub(r"\s+", " ", fm.group(3).strip())
         owner = receiver
         signature = short_signature(f"{name}({params})")
-        start = line_no(text, fm.start())
+        start = line_no(text, fm.start(2))
         open_pos = text.find("{", fm.end() - 1)
         end = find_block_end_line(text, open_pos) if open_pos >= 0 else start
         index.symbols.append(
@@ -536,8 +536,8 @@ def parse_go(text: str, rpath: str, index: Index, tags: list[Symbol] | None) -> 
 # Python
 # -------------------------
 
-PY_CLASS_RE = re.compile(r"^\s*class\s+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE)
-PY_FUNC_RE = re.compile(r"^\s*(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)", re.MULTILINE)
+PY_CLASS_RE = re.compile(r"^[ \t]*class\s+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE)
+PY_FUNC_RE = re.compile(r"^[ \t]*(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)", re.MULTILINE)
 
 
 def python_symbols(text: str, rpath: str, index: Index) -> None:
@@ -619,6 +619,16 @@ def parse_js_ts(text: str, rpath: str, index: Index, tags: list[Symbol] | None) 
 
     if tags is None:
         js_ts_symbols(text, rpath, index, language)
+    elif any(s.type == "constant" for s in tags):
+        # The TypeScript parser tags a const arrow as a constant. Only promote
+        # declarations that match both the name and the line reported by Ctags.
+        arrows = {(m.group(2), line_no(text, m.start(2)))
+                  for m in JS_FUNC_RE.finditer(text) if m.group(2)}
+        tags[:] = [s for s in tags if s.type != "constant" or (s.name, s.line_start) in arrows]
+        for s in tags:
+            if s.type == "constant":
+                s.type, s.kind = "function", "JSFunc"
+                s.keywords = symbol_keywords(s.name, s.owner, s.kind, s.signature, rpath)
 
     js_route_re = re.compile(
         r"\b(?:app|router|server|api)\.(get|post|put|delete|patch|options|head|all)"
@@ -733,9 +743,8 @@ def loc(file: str, start: int | None, end: int | None = None) -> str:
 
 
 def display_symbol(s: Symbol) -> str:
-    if s.owner and s.signature:
-        return f"{s.owner}#{s.signature}"
-    return s.signature or s.name
+    label = s.signature or s.name
+    return f"{s.owner}#{label}" if s.owner else label
 
 
 def write_project_map(index: Index, out: Path) -> None:
@@ -842,6 +851,8 @@ def write_jsonl_outputs(index: Index, out_dir: Path) -> None:
 def ctags_symbol(tag: dict, rpath: str) -> Symbol | None:
     language = EXT_LANGUAGE[Path(rpath).suffix]
     tag_kind = tag["kind"]
+    if language == "go":
+        tag_kind = {"talias": "alias", "methodSpec": "method"}.get(tag_kind, tag_kind)
     prefix = {"java": "Java", "go": "Go", "python": "Python",
               "javascript": "JS", "typescript": "JS"}[language]
     if tag_kind in {"class", "interface", "enum", "record", "struct", "type", "alias"}:
@@ -852,15 +863,23 @@ def ctags_symbol(tag: dict, rpath: str) -> Symbol | None:
     ):
         symbol_type = "method" if tag_kind in {"method", "member", "constructor"} else "function"
         kind = prefix + ("Method" if language == "java" else "Func")
+    elif language == "typescript" and tag_kind == "constant":
+        # Keep the candidate until parse_js_ts can inspect the source.
+        symbol_type, kind = "constant", "JSConstant"
     else:
         return None
 
     name = tag["name"]
     scope = tag.get("scope", "")
+    start = tag["line"]
+    end = tag.get("end", start)
+    if (not isinstance(name, str) or not name or not isinstance(scope, str)
+            or not isinstance(tag.get("signature", ""), str)
+            or type(start) is not int or start < 1 or type(end) is not int or end < start):
+        raise ValueError(f"Invalid Ctags symbol in {rpath}: {name!r}")
     owner = "" if tag.get("scopeKind") == "package" else scope
     params = tag.get("signature")
     signature = short_signature(name + params) if params else ""
-    start = tag["line"]
     return Symbol(type=symbol_type, name=name, file=rpath, kind=kind, owner=owner,
                   signature=signature, language=language, line_start=start, line_end=tag.get("end"),
                   id=make_symbol_id(language, owner, name, signature or name, rpath, start),
@@ -869,6 +888,31 @@ def ctags_symbol(tag: dict, rpath: str) -> Symbol | None:
 
 class CtagsUnavailable(Exception):
     """The bundled program cannot serve as a symbol backend on this host."""
+
+
+def parse_ctags_output(output: Iterable[bytes], selected: dict[Path, str]) -> dict[str, list[Symbol]]:
+    symbols: dict[str, list[Symbol]] = {}
+    completed = set()
+    for line in output:
+        tag = json.loads(line)
+        if tag["_type"] == "ptag":
+            continue
+        if tag["_type"] != "tag" or not isinstance(tag["kind"], str) or not tag["kind"]:
+            raise ValueError("Invalid Ctags record")
+        rpath = selected[Path(tag["path"])]
+        entries = symbols.setdefault(rpath, [])
+        # With the inputFile extra, even a parsed file with no definitions
+        # gets a final file tag. A partial stream must not replace a good index.
+        if tag["kind"] == "file":
+            completed.add(rpath)
+        else:
+            symbol = ctags_symbol(tag, rpath)
+            if symbol is not None:
+                entries.append(symbol)
+    for rpath in symbols:
+        if rpath not in completed:
+            raise ValueError(f"Incomplete Ctags output for {rpath}")
+    return symbols
 
 
 def read_ctags(root: Path, paths: Iterable[Path], *, required: bool) -> dict[str, list[Symbol]]:
@@ -893,7 +937,6 @@ def read_ctags(root: Path, paths: Iterable[Path], *, required: bool) -> dict[str
         return {}
     options = [str(executable), "--options=NONE", "--map-TypeScript=+.tsx",
                "--output-format=json", "--fields=+neKS", "--sort=no", "--extras=-p+f"]
-    symbols: dict[str, list[Symbol]] = {}
     try:
         with TemporaryFile() as names, TemporaryFile() as output:
             for path in selected:
@@ -912,17 +955,7 @@ def read_ctags(root: Path, paths: Iterable[Path], *, required: bool) -> dict[str
                         raise CtagsUnavailable("Bundled Universal Ctags does not accept the required options.")
                 run.check_returncode()
             output.seek(0)
-            for line in output:
-                tag = json.loads(line)
-                if tag["_type"] == "tag":
-                    rpath = selected[Path(tag["path"])]
-                    # The inputFile extra marks a parsed file even when it defines no symbols.
-                    if tag["kind"] == "file":
-                        symbols.setdefault(rpath, [])
-                        continue
-                    symbol = ctags_symbol(tag, rpath)
-                    if symbol is not None:
-                        symbols.setdefault(rpath, []).append(symbol)
+            symbols = parse_ctags_output(output, selected)
     except (OSError, subprocess.CalledProcessError, KeyError, ValueError, TypeError) as error:
         raise SystemExit(f"Bundled Universal Ctags failed: {error}") from error
     if required:
@@ -1002,10 +1035,12 @@ def main() -> None:
         return
 
     root = Path(args.root).resolve()
+    if not root.is_dir():
+        parser.error(f"仓库目录不存在或不是目录：{root}")
     out_dir = root / args.out
-    out_dir.mkdir(parents=True, exist_ok=True)
 
     index = build_index(root, repo_name=args.repo_name, symbols=args.symbols)
+    out_dir.mkdir(parents=True, exist_ok=True)
     write_project_map(index, out_dir / "PROJECT_MAP.md")
     write_api_index(index, out_dir / "API_INDEX.md")
     write_jsonl_outputs(index, out_dir)

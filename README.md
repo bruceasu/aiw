@@ -32,6 +32,7 @@ aiw 是面向 AI 辅助开发的命令行工具。它将需求讨论、工程设
 | 让角色接得上 | 显式 handoff、回执和日志支持交接与恢复 |
 | 给实现划定工作区 | `aiw git wt` 管理 FD 专用分支、worktree 和本地交付 |
 | 复用工作方法 | Skills 为宿主 Agent 提供澄清、设计、实现和审查流程 |
+| 定位代码定义和 API 路由 | 用 [代码索引工具](src/programs/ai-code-tools/README.md) 生成仓库索引，并在本机跨仓库检索 |
 | 接入辅助工具 | 插件扩展 Git、AI 使用问答、翻译和其他开发工具 |
 
 CLI 管理记录和工具操作，Skills 指导 Agent 的工作方式，宿主与配置的 provider 提供 AI 执行能力。配置了角色 runner 时，交接可以启动下一角色；未配置时保留待处理交接，由 Skill 或后续 `aiw fd resume` 继续。

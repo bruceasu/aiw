@@ -210,20 +210,42 @@ def init_db(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
-def jsonl_rows(path: Path) -> Iterable[dict[str, Any]]:
-    if not path.exists():
-        return
-    with path.open("r", encoding="utf-8", errors="ignore") as f:
+def reject_json_constant(value: str) -> None:
+    raise ValueError(f"invalid JSON number {value}")
+
+
+def validate_index_row(source: str, row: Any) -> None:
+    if not isinstance(row, dict):
+        raise ValueError("expected a JSON object")
+    required = {"symbols": ("file", "name"), "apis": ("file", "path"), "files": ("file",)}
+    for key in required[source]:
+        if not isinstance(row.get(key), str) or not row[key].strip():
+            raise ValueError(f"missing or invalid {key}")
+    for key in ("id", "repo", "file", "type", "kind", "name", "owner", "signature",
+                "method", "path", "handler", "package", "language", "framework"):
+        if key in row and not isinstance(row[key], str):
+            raise ValueError(f"invalid {key}")
+    for key in ("line", "line_start", "line_end", "line_count"):
+        if key in row and (type(row[key]) is not int or row[key] < (0 if key == "line_count" else 1)):
+            raise ValueError(f"invalid {key}")
+    if "line_end" in row and "line_start" in row and row["line_end"] < row["line_start"]:
+        raise ValueError("line_end precedes line_start")
+    keywords = row.get("keywords", [])
+    if not isinstance(keywords, list) or not all(isinstance(v, str) for v in keywords):
+        raise ValueError("invalid keywords")
+
+
+def jsonl_rows(path: Path, source: str) -> Iterable[dict[str, Any]]:
+    if not path.is_file():
+        raise FileNotFoundError(f"missing index file: {path}")
+    with path.open("rb") as f:
         for line_no, line in enumerate(f, 1):
-            line = line.strip()
-            if not line:
-                continue
             try:
-                row = json.loads(line)
-                if isinstance(row, dict):
-                    yield row
-            except Exception:
-                print(f"warning: invalid jsonl {path}:{line_no}", file=sys.stderr)
+                row = json.loads(line.decode("utf-8"), parse_constant=reject_json_constant)
+                validate_index_row(source, row)
+            except ValueError as error:
+                raise ValueError(f"invalid JSONL {path}:{line_no}: {error}") from error
+            yield row
 
 
 def split_camel(s: str) -> list[str]:
@@ -298,8 +320,8 @@ def make_record(source: str, repo: dict[str, Any], row: dict[str, Any]) -> dict[
         owner = row.get("owner", "")
         signature = row.get("signature", "")
         name = row.get("name", "")
-        symbol_name = f"{owner}#{signature}" if owner and signature else (signature or name)
-        title = symbol_name
+        label = signature or name
+        title = f"{owner}#{label}" if owner else label
         body_parts = [
             title,
             location,
@@ -390,28 +412,32 @@ def run_generator_for_repo(repo_dir: Path, symbols: str | None = None) -> None:
 def scan_repo(repo_path: str, run_generator: bool = False, symbols: str | None = None) -> int:
     repo_path = normalize_repo_path(repo_path)
     repo_dir = Path(repo_path)
-    if not repo_dir.exists():
-        raise SystemExit(f"repo path not found: {repo_path}")
+    if not repo_dir.is_dir():
+        raise NotADirectoryError(f"repo directory not found: {repo_path}")
 
     if run_generator:
         run_generator_for_repo(repo_dir, symbols)
 
     repos = load_repos()
     repo = next((r for r in repos if r["path"] == repo_path), None)
-    if repo is None:
+    new_repo = repo is None
+    if new_repo:
         repo = {"name": repo_name_from_path(repo_dir), "path": repo_path, "added_at": now_iso()}
-        repos.append(repo)
-        save_repos(repos)
 
+    # Validate the entire snapshot before replacing records or registering a repo.
     records = []
     for source, rel_file in JSONL_FILES.items():
-        f = repo_dir / rel_file
-        for row in jsonl_rows(f) or []:
+        for row in jsonl_rows(repo_dir / rel_file, source):
             records.append(make_record(source, repo, row))
 
     conn = open_db()
-    insert_records(conn, records, repo_path)
-    conn.close()
+    try:
+        insert_records(conn, records, repo_path)
+    finally:
+        conn.close()
+    if new_repo:
+        repos.append(repo)
+        save_repos(repos)
     return len(records)
 
 
@@ -532,10 +558,10 @@ def search(query: str, top: int, current_repo: bool = False) -> list[SearchHit]:
     tokens = normalize_query(query)
     current_repo_path = None
     if current_repo:
-        cwd = normalize_repo_path(Path.cwd())
+        cwd = Path.cwd().resolve()
         repos = sorted(load_repos(), key=lambda r: len(r["path"]), reverse=True)
         for r in repos:
-            if cwd.startswith(r["path"]):
+            if cwd.is_relative_to(r["path"]):
                 current_repo_path = r["path"]
                 break
 
@@ -635,7 +661,10 @@ def cmd_repo_remove(args: argparse.Namespace) -> None:
 
 
 def cmd_scan(args: argparse.Namespace) -> None:
-    count = scan_repo(args.path, run_generator=args.run_generator, symbols=args.symbols)
+    try:
+        count = scan_repo(args.path, run_generator=args.run_generator, symbols=args.symbols)
+    except (OSError, ValueError, sqlite3.Error, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"error indexing {args.path}: {error}") from error
     print(f"indexed {count} records from {normalize_repo_path(args.path)}")
 
 
@@ -715,13 +744,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("path", help="仓库路径")
     p.set_defaults(func=cmd_repo_remove)
 
-    scan = sub.add_parser("scan", help="扫描并更新一个仓库的全局索引")
+    scan = sub.add_parser("scan", help="检查三份 JSONL 并更新一个仓库的全局索引")
     scan.add_argument("path", help="仓库路径")
     scan.set_defaults(func=cmd_scan)
 
-    update = sub.add_parser("update", help="刷新所有已注册仓库的全局索引")
+    update = sub.add_parser("update", help="逐个刷新已注册仓库，有失败时继续处理并最终返回非零状态")
     update.set_defaults(func=cmd_update)
     for command in (scan, update):
+        command.description = ("从仓库 .ai/ 导入 symbols.jsonl、apis.jsonl 和 files.jsonl。"
+                               "文件可为空，缺失或格式错误时保留该仓库的旧记录。")
         command.add_argument("--run-generator", action="store_true", help="先运行生成器，优先使用随工具安装的版本")
         command.add_argument("--symbols", choices=("auto", "ctags", "builtin"),
                              help="与 --run-generator 一起选择符号来源；默认优先 Ctags，builtin 只用纯 Python")
