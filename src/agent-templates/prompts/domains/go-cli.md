@@ -16,5 +16,4 @@
 ## Validate
 - use static command wiring, exit code, output, and error-flow review by default
 - review behavior and failure paths independently against the changed code
-- use one compile-only check for the changed command package
-- ask before widening beyond that package
+- check compilation for the changed command package

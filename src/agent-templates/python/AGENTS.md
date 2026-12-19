@@ -34,20 +34,16 @@ Load both only when the task truly spans both service and CLI code.
 - runtime or deployment config
 
 ## Validation Options
-Use static review by default. After implementation, run one compile-only check:
+Review the diff and run relevant local tests. After implementation, check compilation as follows:
 prefer `scripts/compile*` or root `compile*`, otherwise use the narrowest
 language-level compiler command without retaining a final distributable
 artifact. Do not run `scripts/verify.sh`, formatters, linters, type checks,
-tests, `build*` scripts, or final-artifact builds.
+`build*` scripts, or final-artifact builds.
 
-When the shared resource budget authorizes runtime validation, choose one
-smallest relevant command:
-- `ruff check path/to/module.py`
-- `ruff format --check path/to/module.py`
-- `mypy path/to/package`
+Example local test commands:
 - `pytest tests/test_name.py`
 
-Ask before repository-wide commands. Rerun only after a relevant change.
+Expand local test coverage as needed. Ask before other repository-wide commands.
 
 ## Escalation
 If a deeper subtree has its own `AGENTS.md`, prefer that local file.

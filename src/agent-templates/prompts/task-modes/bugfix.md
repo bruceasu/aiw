@@ -13,9 +13,8 @@
 ## Validate
 - add or update a regression test when it materially protects the fix
 - statically trace the corrected path first
-- run one focused reproduction or test only when the resource budget authorizes
-  it
-- rerun only after a relevant change; ask before widening scope
+- run a focused local regression test
+- expand local tests as needed
 - note nearby behavior that still was not verified
 
 ## Report

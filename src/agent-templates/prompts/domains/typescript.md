@@ -12,5 +12,4 @@
 - Do not change package managers, module formats, dependencies, or runtime support without need.
 
 ## Validate
-Use static review by default. Run only checks authorized by the repository
-resource budget, using the narrowest existing package script or compiler command.
+Run relevant local tests with the existing package scripts. Follow the shared policy for other checks.

@@ -1,8 +1,8 @@
 # Code Review
 
-## Resource Guard
-- perform one static review pass by default
-- do not invoke `codex-auto-review`, tests, builds, or permission
+## Review Scope
+- perform static review by default
+- do not invoke `codex-auto-review`, builds, or permission
   probes unless the user explicitly asks
 - bounded sub-agents may perform independent parts of the same static review
 - avoid rereading unchanged files or repeating the same finding search

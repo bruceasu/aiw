@@ -13,6 +13,5 @@
 ## Validate
 - add or update tests when they materially protect the new behavior
 - use static contract and call-path review by default
-- run one narrow check only when the resource budget authorizes it
+- run relevant local tests
 - update nearby docs when behavior or workflow changes
-- ask before widening to cross-boundary or repository checks

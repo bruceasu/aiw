@@ -19,6 +19,6 @@ Prefer clear control flow and explicit error handling. Do not introduce a
 transpiler or migrate files to TypeScript unless the task asks for it.
 
 ## Validation
-Use static review by default. Follow the repository resource budget and its
-existing scripts. Do not install dependencies or run tests, builds, formatters,
+Review the diff and run relevant local tests. Follow the repository validation policy and its
+existing scripts. Do not install dependencies or run builds, formatters,
 linters, or type checks without authorization.

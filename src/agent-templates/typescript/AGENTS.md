@@ -19,6 +19,6 @@ Avoid `any` and unchecked type assertions when a precise type or runtime guard
 fits. Type declarations do not replace validation of external data.
 
 ## Validation
-Use static review by default. Follow the repository resource budget and its
-existing scripts. Do not install dependencies or run tests, builds, formatters,
+Review the diff and run relevant local tests. Follow the repository validation policy and its
+existing scripts. Do not install dependencies or run builds, formatters,
 linters, or type checks without authorization.

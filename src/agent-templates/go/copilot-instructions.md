@@ -17,9 +17,10 @@ Read `AGENTS.md` first, then `go/AGENTS.md`.
 - respect package boundaries
 - keep exported APIs and context flow stable unless the task requires change
 - use static review by default
-- do not run tests, vet, builds, verification scripts, external runtime network
+- do not run standalone vet, builds, verification scripts, external runtime network
   calls, or
-  permission probes without resource-budget authorization
+  permission probes without project authorization
 - public web research and project library dependency downloads follow
-  `.agents/prompts/core/resource-budget.md`
-- when authorized, run one package-focused command and ask before widening
+  `.agents/prompts/core/validation.md`
+
+Local tests may be added, updated and run without approval under the shared validation policy.

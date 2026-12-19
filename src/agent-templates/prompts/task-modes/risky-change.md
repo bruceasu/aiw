@@ -11,8 +11,8 @@
 - separate verified facts from expected outcomes
 
 ## Validate
-- design a stronger phased validation plan, but do not execute it automatically
+- plan phased validation and run isolated local tests
 - use static boundary and rollback review first
-- ask once before the first runtime phase, with exact commands and cost
+- confirm authorization before restricted actions, with exact commands and cost
 - ask again before widening beyond the approved scope
 - call out what still needs human review or rollout checks

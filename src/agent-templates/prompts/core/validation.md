@@ -2,59 +2,63 @@
 
 ## Default
 
-Static review is the default and normally the only validation:
+Review the change and select relevant tests.
 
 - inspect the final diff;
 - trace changed types, config, contracts, and call paths;
 - check docs and prompt consistency.
 
-After implementation, run one compile-only check. Prefer a `compile*` script
-under `scripts/` or at the repository root; otherwise use the narrowest
-language-level compiler command. Do not run `build*` scripts, tests,
-final-artifact builds, formatters, linters, type checkers, verification
-scripts, or smoke commands after an edit.
-If that compile-only check finds a source error, correct it and rerun the same
-compile-only command once. A second failure must be reported without another
-automatic retry.
+After code changes, check compilation where applicable. Inspect scripts/compile*
+or root compile* before use. Otherwise use a scoped compiler command.
+Avoid final distributable artifacts and restricted side effects.
+Skip compilation for documentation-only changes. Report unavailable checks.
+Respect stricter local rules.
+
+Packaging, formatters, linters, standalone type checks, standalone vet,
+verification scripts and automated review require authorization.
+Permission probes and privilege escalation require explicit permission.
+
+## Tests
+
+Create, change and run relevant local tests without asking. This includes
+unit tests, isolated integration and end-to-end tests, full local suites,
+coverage and TDD cycles. Start focused and expand as needed. Normal test
+compilation, test runners, local fixtures and disposable services are allowed.
+Respect explicit requests for analysis or test cases only.
 
 ## Authorization
 
-Executable validation other than compile-only is allowed only when:
+Check side effects before running unfamiliar scripts. Obtain authorization
+for external service calls, shared data changes, destructive operations,
+privileged access or unrelated restricted actions bundled with tests.
+Use isolated alternatives when practical. Optional fd-test and legacy Planner
+workflows retain their own approval rules when explicitly selected.
 
-- the user explicitly requests it;
-- the task is specifically to create or repair tests; or
-- static analysis cannot answer a decisive question; or
-- the user explicitly requests execution through the standalone `fd-test`
-  Skill, or a legacy CLI Tester has the Planner approval record required for
-  that exact command and implementation revision.
+## Scope
 
-Explicit FD test-support wording can select the optional orchestration without
-separate Skill calls. Execution still follows exact scope/revision authority and
-local language restrictions. Cases-only never authorizes execution. Planned TDD
-Red/Green phases need authorization; target Red is not an unexpected retry.
+Keep checks relevant to the changed behavior. Ask before expanding beyond
+the authorized scope. Investigate failures before retrying. Report unresolved
+failures and continue independent work.
 
-For the decisive-runtime-evidence case, ask first. State the exact command, purpose, expected duration,
-scope, and any network or permission risk.
-For a legacy Planner approval, inspect invoked test code and side effects.
-Approve a focused offline command confined to assigned or temporary paths;
-escalate destructive, external, privileged, secret-bearing, or unclear effects
-to the human. Record the decision before execution.
+## Network And Permissions
 
-## Runtime Budget
-
-When authorized:
-
-1. Run one focused command covering the changed path.
-2. Rerun once only after relevant code or environment changed.
-3. Ask before widening to package, module, repository, integration, or full
-   build scope.
-4. Never loop equivalent commands to obtain a passing result.
-
-When unexpected failures exhaust this budget, or no safe repair/cause is known,
-stop affected test repair/execution, perform bounded static diagnosis-only and
-continue independent authorized work. Retain the ledger across resume/review;
-restart needs explicit renewed direction and authority. Confirmed acceptance
-defects/material unknowns still block delivery; failure never becomes a pass.
+- Read-only searches of public web pages and documentation are allowed when
+  relevant to the task. Keep queries limited to the question and non-sensitive
+  context; do not send local file contents or secrets unless the user explicitly
+  asks to share them.
+- When needed for the task, use the project's package manager to resolve or
+  download project library dependencies, including normal dependency install
+  and build hooks. Examples include Maven, pip, uv, and npm. Keep installation
+  scoped to the project and respect its declared versions and lockfiles.
+- Installing or downloading a standalone executable, CLI, compiler, browser,
+  or other tool remains gated on explicit user authorization, even if a package
+  manager or install hook would fetch it.
+- External network access by the program or test being run, including requests to
+  external APIs/services, transmitting local or user data, and remote side
+  effects, remains off by default and follows the authorization rules above.
+- Do not probe permissions with a command expected to fail.
+- Ask for permission only when it is essential to the requested outcome.
+- Explain the exact action, scope, expected cost, and risk before asking.
 
 ## Evidence
 

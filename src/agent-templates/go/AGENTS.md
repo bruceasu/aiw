@@ -33,15 +33,15 @@ Load both only when the task truly spans both service and CLI code.
 - auth, schema, or deployment changes
 
 ## Validation Options
-Use static review by default. After implementation, run one compile-only check:
+Review the diff and run relevant local tests. After implementation, check compilation as follows:
 prefer `scripts/compile*` or root `compile*`, otherwise run the narrowest
 applicable `go build` command without retaining a final artifact. Do not run
-`scripts/verify.sh`, tests, vet, `build*` scripts, or final-artifact builds.
+`scripts/verify.sh`, vet, `build*` scripts, or final-artifact builds.
 
 For Go work, use current compile evidence and an independent static review.
-Do not create or run Go tests.
+Add or update Go tests as needed. Run `go test` for affected packages.
 
-Ask before repository-wide commands. Rerun only after a relevant change.
+Expand local test coverage as needed. Ask before other repository-wide commands.
 
 ## Go Cache Isolation
 

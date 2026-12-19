@@ -13,12 +13,12 @@ This directory stores small reusable prompt files for coding agents.
 For most tasks, load:
 1. root entry files
 2. nearest local `AGENTS.md`
-3. all files in `core/`
+3. the three core files named in root AGENTS.md
 4. zero or one repo-type prompt
 5. zero or one domain prompt
 6. zero or one task-mode prompt
 
-Add more only when the task truly spans more than one context.
+Load relevant language rules for each affected module. Use core/context-loading.md only as a routing reference.
 
 ## Priority
 When rules overlap, prefer:

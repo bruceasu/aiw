@@ -17,9 +17,10 @@ Read `AGENTS.md` first, then `python/AGENTS.md`.
 - keep typing and config patterns consistent
 - keep framework glue thin
 - use static review by default
-- do not run formatters, linters, type checks, tests, builds, verification
-  scripts, external runtime network calls, or permission probes without resource-budget
+- do not run formatters, linters, type checks, builds, verification
+  scripts, external runtime network calls, or permission probes without project
   authorization
 - public web research and project library dependency downloads follow
-  `.agents/prompts/core/resource-budget.md`
-- when authorized, run one path-focused command and ask before widening
+  `.agents/prompts/core/validation.md`
+
+Local tests may be added, updated and run without approval under the shared validation policy.

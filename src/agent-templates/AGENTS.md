@@ -1,91 +1,116 @@
 # AGENTS.md
-Always respond in Chinese.
-Write document in Easy English if occure encoding problem with Chinese.
 
-## Purpose
+Root instructions for mixed-language repositories.
 
-This is the root rule file for mixed-language repositories.
-Keep the active instruction set and execution budget small.
+Keep instructions and implementation simple.
 
-## Load Order
+## Communication
 
-1. Apply this file.
-2. Prefer the nearest local `AGENTS.md`.
-3. Load `.agents/prompts/core/resource-budget.md`,
-   `.agents/prompts/core/universal-principles.md`,
-   `.agents/prompts/core/validation.md`, and `.agents/prompts/core/communication.md`.
-4. Add at most one repo-type prompt, one domain prompt, and one task-mode prompt.
-5. Use `project-local > domain > language > repo-type > root` precedence.
+- Always respond to the user in Chinese.
+- Write documentation in Chinese by default.
+- Use simple English when Chinese encoding causes problems.
+- Preserve the existing language and style of source code and comments.
+- Keep explanations concise and practical.
 
-Do not load the whole prompt library.
+## Instruction Loading
 
-## Resource Guard
+Load only the instructions relevant to the current task.
 
-- Static analysis and editing are the default.
-- Tests, final-artifact builds, formatters, linters, type checks, verification
-  scripts, external runtime network calls, permission probes, privilege escalation,
-  `codex-auto-review` has a default budget of zero.
-- Read-only public web research and project library dependency downloads follow
-  `.agents/prompts/core/resource-budget.md`; they are not in the zero budget.
-- After implementation, run one compile-only check: prefer `scripts/compile*`
-  or root `compile*`, otherwise use the narrowest language-level compiler
-  command. The command must not retain a final distributable artifact.
-- Implementation does not imply authorization to run the restricted commands.
-- Use up to four targeted discovery batches for ordinary tasks. Continue one
-  focused batch at a time only to resolve a concrete uncertainty; stop when
-  enough evidence exists to make the scoped change.
-- After editing, use at most one static/read-only validation command by default.
-- Do not repeat unchanged failed commands; a compile-only check may be retried
-  once after a relevant source fix.
+### Required
 
-Follow `.agents/prompts/core/resource-budget.md` and `.agents/prompts/core/validation.md` for
-authorization and retry rules.
+1. Read this file.
+2. Read the nearest applicable local `AGENTS.md`.
+3. Load the following core instructions:
+
+   - `.agents/prompts/core/universal-principles.md`
+   - `.agents/prompts/core/validation.md`
+   - `.agents/prompts/core/communication.md`
+
+### Conditional
+
+Load only when applicable:
+
+- One repository-type prompt.
+- Relevant language-specific instructions.
+- One domain prompt.
+- One task-mode prompt.
+
+Do not load the entire prompt library.
+Do not reload instructions already available in the current context.
+
+### Precedence
+
+Resolve conflicting project instructions in this order,
+from highest to lowest priority:
+
+1. Project-local instructions
+2. Domain instructions
+3. Language-specific instructions
+4. Repository-type instructions
+5. Root instructions
+
+More specific instructions take precedence within the same level.
+
+Task-mode instructions define the working procedure.
+They must respect applicable execution and authorization limits.
+
+## Execution
+
+Create, update and run relevant local tests without asking. Start with focused tests and expand as needed.
+Follow validation.md for authorization, compile checks and evidence.
+Apply stricter language restrictions. Routing never grants execution rights.
 
 ## Working Rules
 
-- Plan first for non-trivial work.
-- Inspect the nearest code, tests, config, and docs.
-- Expand only when current evidence is insufficient.
-- Change only what the task needs.
-- Preserve current contracts unless explicitly changed.
-- Keep diffs small, local, and reviewable.
-- Update nearby docs when behavior or workflow changes.
-- Follow the project's documented workflow and explicit stage limits.
+Plan briefly for non-trivial work. Inspect nearby code, tests, config and docs.
+Respect documented workflows and stage limits. Update affected documentation.
+Resolve routine choices independently and disclose material assumptions.
 
-## Stop And Ask
+## Stop Conditions
 
-Pause when:
+Pause and ask for clarification only when:
 
-- local instructions conflict;
-- external behavior is unclear;
-- designs have materially different blast radius;
-- migration, rollout, or compatibility policy is missing;
-- runtime evidence is decisive but not already authorized.
+- Applicable instructions conflict and precedence cannot resolve them.
+- Required external behavior is materially ambiguous.
+- Alternative designs have significantly different risks or scope.
+- Required migration, rollout, or compatibility policies are missing.
+- A decision may cause irreversible changes or data loss.
+- Runtime evidence is essential and execution is not authorized.
 
-## High-Risk Areas
+Continue independent work that does not depend on the unresolved issue.
 
-Call out risk before changing dependencies, auth, permissions, billing, schema,
-migrations, persistence, public APIs, events, CLI contracts, CI/CD, deployment,
-concurrency, retries, timeouts, or shutdown behavior.
+Do not stop solely because optional validation is unavailable.
 
-## Prompt Routing
+## High-Risk Changes
 
-- Mixed-language repository: `.agents/prompts/repo-types/monorepo.md`
-- Python: `python/AGENTS.md`
-- Java: `java/AGENTS.md`
-- Go: `go/AGENTS.md`
-- TypeScript: `typescript/AGENTS.md`
-- JavaScript: `javascript/AGENTS.md`
-- Prompt changes: `.agents/prompts/domains/prompt-authoring.md`
-- Task mode: one matching file under `.agents/prompts/task-modes/`
+Identify and communicate material risks before changing:
 
-## Pull Request Description
+- Dependencies and runtime versions.
+- Authentication, authorization, and permissions.
+- Billing and financial calculations.
+- Database schemas, migrations, and persistence.
+- Public APIs and integration contracts.
+- Events and message formats.
+- CLI arguments, output formats, and exit codes.
+- CI/CD pipelines and deployment configuration.
+- Concurrency and transaction boundaries.
+- Retries, timeouts, and shutdown behavior.
 
-When `.agents/pull_request.md` is installed, read it when drafting a pull
-request description and follow its structure. It is an AI reference, not a
-GitHub auto-filled pull request template.
+Explain the affected scope and potential impact.
 
-## Final Report
+Request approval only when required by the applicable instructions,
+execution policy, or unresolved design decisions.
 
-Include the change, reason, static evidence, commands actually run, checks not
-run, residual risks, and optional focused checks that require authorization.
+## Routing
+
+- Mixed-language work uses `.agents/prompts/repo-types/monorepo.md`.
+- Use the affected module's local language rules. In the template source,
+  these are in `{java,go,python,typescript,javascript}/AGENTS.md`.
+- For prompt edits, select `.agents/prompts/domains/prompt-authoring.md`.
+- Select other domains from local language guidance and task modes from
+  `.agents/prompts/task-modes/`. Skip categories with no match.
+
+## Reporting
+
+Follow core reporting rules. For PR descriptions, use `.agents/pull_request.md`
+when installed. This is an AI reference, not a GitHub auto-fill template.

@@ -8,14 +8,12 @@
 - keep tests deterministic
 - prefer small fixtures and focused setup
 - create a failing test first when practical
-- prefer one focused test that proves the changed contract over a broad suite
+- prefer focused tests that prove the changed contract over a broad suite
 
-## Execution Budget
-- a task explicitly about creating or repairing tests authorizes one focused
-  test command
-- rerun once only after the test or implementation changed
-- ask before running a package, module, integration, coverage, or full suite
-- do not loop until green or invoke automated review
+## Execution
+- run relevant local tests and expand coverage as needed
+- diagnose failures before rerunning
+- follow the shared validation policy for external or destructive effects
 
 ## Coverage
 - cover the changed path

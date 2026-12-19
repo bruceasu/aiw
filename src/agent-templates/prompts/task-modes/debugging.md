@@ -3,8 +3,7 @@
 ## First
 - gather evidence before editing code
 - inspect existing failure evidence first
-- reproduce the issue only when runtime execution is authorized; otherwise say
-  what could not be reproduced
+- try to reproduce with local tests and report any gaps
 - compare expected behavior with actual behavior
 
 ## Investigation
@@ -18,6 +17,6 @@
 
 ## Validate
 - add a regression test when practical
-- if authorized, run the focused reproduction path once
-- rerun only after a relevant change; ask before widening scope
+- run focused local tests as needed
+- expand local tests as needed
 - report the evidence chain from symptom to fix

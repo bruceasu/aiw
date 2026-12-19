@@ -28,18 +28,17 @@ Use it when the task is mostly Java or the current directory contains Java marke
 - public API or event contract changes
 
 ## Validation Options
-Use static review by default. After implementation, run one compile-only check:
+Review the diff and run relevant local tests. After implementation, check compilation as follows:
 prefer `scripts/compile*` or root `compile*`, otherwise use the narrowest
 Maven or Gradle compile goal without retaining a final distributable artifact.
-Do not run `scripts/verify.sh`, tests, `build*` scripts, or final-artifact
+Do not run `scripts/verify.sh`, `build*` scripts, or final-artifact
 builds.
 
-When the shared resource budget authorizes runtime validation, choose one
-smallest relevant command:
+Example local test commands:
 - `mvn -pl module -am test`
 - `./gradlew :module:test`
 
-Ask before repository-wide commands. Rerun only after a relevant change.
+Expand local test coverage as needed. Ask before other repository-wide commands.
 
 ## Escalation
 If a deeper subtree has its own `AGENTS.md`, prefer that local file.

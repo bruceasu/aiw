@@ -14,9 +14,10 @@ Read `AGENTS.md` first, then `java/AGENTS.md`.
 - respect controller, service, and repository boundaries
 - treat DTO, schema, and transaction changes as risk-sensitive
 - use static review by default
-- do not run Maven/Gradle test or build goals, tests, builds, verification
+- do not run Maven/Gradle packaging goals, verification
   scripts, external runtime network calls,
-  or permission probes without resource-budget authorization
+  or permission probes without project authorization
 - use Maven or Gradle for project library dependency resolution under
-  `.agents/prompts/core/resource-budget.md`
-- when authorized, run one module-focused command and ask before widening
+  `.agents/prompts/core/validation.md`
+
+Local tests may be added, updated and run without approval under the shared validation policy.

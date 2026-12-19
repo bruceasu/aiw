@@ -12,5 +12,4 @@
 - Do not introduce TypeScript, a transpiler, or dependencies unless requested.
 
 ## Validate
-Use static review by default. Run only checks authorized by the repository
-resource budget, using the narrowest existing package script or runtime check.
+Run relevant local tests with the existing package scripts. Follow the shared policy for other checks.

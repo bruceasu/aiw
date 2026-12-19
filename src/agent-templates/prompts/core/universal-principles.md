@@ -16,7 +16,10 @@
 - Do not present static evidence as a runtime result.
 - Call out what remains unverified.
 
-## Stop Instead Of Guessing
-- stop when local instructions conflict
-- stop when external behavior is unclear
-- stop when rollout or migration expectations are missing
+## Small Software
+
+- Prefer existing code, standard libraries and existing dependencies.
+- Keep a single file when sufficient. Add abstractions only for current needs.
+- Preserve contracts, defaults and error handling unless explicitly changed.
+- Avoid unrelated formatting and refactoring.
+- Apply the root stop conditions to unresolved decisions.

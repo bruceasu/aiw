@@ -7,7 +7,7 @@
 ## Routing
 - Prefer the nearest local `AGENTS.md`.
 - Use static project-local review by default.
-- When executable validation is authorized, use one project-local command
+- Start with project-local commands
   before considering repository-root validation.
 
 ## Cross-Project Changes
