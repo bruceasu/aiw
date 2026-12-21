@@ -33,7 +33,7 @@ def main(argv):
         if not diff.strip():
             return core.print_error("no staged changes to commit")
         message = core.generate(
-            "Write one concise commit message for the staged Git diff. "
+            "Write one concise and well-formatted commit message for the staged Git diff, then commit them. "
             "Follow Conventional Commits format. Return only the commit message, "
             "with an optional body when needed.\n\nStaged diff:\n" + diff
         )
