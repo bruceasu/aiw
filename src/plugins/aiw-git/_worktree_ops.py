@@ -212,7 +212,7 @@ def sync(primary: Worktree, target: Worktree, source: str | None) -> None:
                             "Resolve and stage conflicts there before saving the merge.") from error
 
 
-def remove(primary: Worktree, target: Worktree, *, squashed: bool = False) -> None:
+def remove(primary: Worktree, target: Worktree, *, squashed: bool = False, clean_ignored: bool = False) -> None:
     current = worktrees()
     if current[0] != primary or target not in current:
         raise WorktreeError("worktree registration or HEAD changed; cleanup stopped")
@@ -220,13 +220,16 @@ def remove(primary: Worktree, target: Worktree, *, squashed: bool = False) -> No
     verify_checkout(primary, primary)
     if any(tree != target and tree.path.is_relative_to(target.path) for tree in current):
         raise WorktreeError("cannot remove a directory containing another registered worktree")
-    require_clean(target, removing=True)
+    require_clean(target)
     if not squashed:
         ancestor = git(primary.path, "merge-base", "--is-ancestor", target.head, primary.head,
                        allowed=(0, 1))
         if ancestor.returncode:
             raise WorktreeError(f"{target.branch} is not merged into {primary.branch}; "
                                 "worktree and branch preserved")
+    if clean_ignored:
+        print(output(target.path, "clean", "-fdX"))
+    require_clean(target, removing=True)
     os.chdir(primary.path)
     git(primary.path, "worktree", "remove", "--", str(target.path))
     print(f"Removed worktree {target.path}.")
@@ -261,10 +264,10 @@ def check_overlap(primary: Worktree, paths: bytes) -> None:
                 raise WorktreeError(f"delivery overlaps a local path in {primary.path}: {path}")
 
 
-def merge(primary: Worktree, target: Worktree) -> None:
+def merge(primary: Worktree, target: Worktree, *, clean_ignored: bool = False) -> None:
     verify_checkout(primary, primary)
     check_operation(primary)
-    require_clean(target, removing=True)
+    require_clean(target)
     root = primary.path
     subject = f"Squash {target.branch} into {primary.branch}"
     marker = f"Worktree-Source: {target.head}"
@@ -315,9 +318,10 @@ def merge(primary: Worktree, target: Worktree) -> None:
     try:
         check_operation(primary)
         check_overlap(primary, paths)
-        remove(primary, target, squashed=True)
+        remove(primary, target, squashed=True, clean_ignored=clean_ignored)
     except WorktreeError as error:
-        raise WorktreeError(f"squash {delivered} was delivered; cleanup incomplete: {error}") from error
+        raise WorktreeError(f"squash {delivered} was delivered; cleanup incomplete: {error}\n"
+                            "If only ignored files remain, rerun merge with --clean-ignored after reviewing git clean -ndX.") from error
 
 
 def commit_paths(root: Path, paths: bytes, subject: str, marker: str) -> str:
@@ -340,9 +344,9 @@ def main(args: argparse.Namespace) -> int:
         elif command == "sync":
             sync(trees[0], target, args.branch)
         elif command == "delete":
-            remove(trees[0], target)
+            remove(trees[0], target, clean_ignored=args.clean_ignored)
         elif command == "merge":
-            merge(trees[0], target)
+            merge(trees[0], target, clean_ignored=args.clean_ignored)
         else:
             raise WorktreeError(f"unknown worktree command: {command}")
         return 0

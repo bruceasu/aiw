@@ -48,6 +48,9 @@ def parser_for(command):
         return parser
 
     parser.add_argument("target", metavar="<target>", help="已登記的工作樹根目錄或完整本機分支名。")
+    if command in {"merge", "delete"}:
+        parser.add_argument("--clean-ignored", action="store_true",
+                            help="允許在安全驗證後刪除目標工作樹的 ignored 文件。")
     if command == "save":
         parser.add_argument("message", metavar="<message>", help="非空單行提交訊息。衝突須先解決並暫存。")
     elif command == "sync":
