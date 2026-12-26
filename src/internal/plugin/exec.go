@@ -225,12 +225,12 @@ func resolveInterpreterCommand(ext, shebang string) ([]string, error) {
 
 	localBaseDir, localSubDir := interpreterLocalDir(family)
 	if family == "python" {
-		configured, err := configuredPythonInterpreter(localBaseDir)
+		configured, err := configuredInterpreter(localBaseDir, "AIW_PYTHON", "python", "Python")
 		if err != nil {
 			return nil, err
 		}
-		if configured.path != "" {
-			return []string{configured.path}, nil
+		if configured != "" {
+			return []string{configured}, nil
 		}
 	}
 	if localBaseDir != "" {

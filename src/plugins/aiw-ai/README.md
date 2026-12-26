@@ -15,9 +15,9 @@ AIW 路由调用 AIW 共享 Provider 层，支持其当前配置的 Provider。�
 
 ### Gateway 设置
 
-Gateway 仅在所选路由时需要配置并启动：
+选择 Gateway 路由时，需要一个已配置并运行的外部 Gateway：
 
-1. 启动网关：`aiw gw start`。默认读取程序同目录的 `gateway.json`。
+1. 按所用外部 Gateway 的说明启动服务，并取得服务地址。
 2. 设置 `AIW_AI_API_KEY` 为网关 Key，至少 43 字符、无空白。服务端 `principals[].keys` 保存相同字符串；这不是上游 Provider API Key。
 3. Gateway 的 `models` 和当前主体 `allowed_models` 必须包含所选逻辑模型。
 

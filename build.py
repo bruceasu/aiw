@@ -12,7 +12,6 @@ import shutil
 import stat
 import subprocess
 import sys
-import tempfile
 import time
 import zipfile
 
@@ -28,20 +27,15 @@ SYSTEMS = ("windows", "linux")
 GO = {
     "aiw": (SRC, "./cmd/aiw", "aiw", True),
     "req": (SRC, "./cmd/aiw-req", "aiw-req", True),
-    "say": (SRC, "./cmd/aiw-say", "aiw-say", True),
-    "gateway": (SRC / "programs/agent-gateway", ".", "agent-gateway", False),
-    "packer": (SRC / "programs/aiw-packer", ".", "aiw-packer", False),
-    "file-convert": (SRC / "programs/md-converter", ".", "md-converter", False),
 }
-BIN_TARGETS = ("aiw", "gateway", "http-openai-proxy")
+BIN_TARGETS = ("aiw",)
 TARGETS = {
     "programs": BIN_TARGETS,
     "resources": ("docs",),
     "groups": ("bin", "all"),
 }
 IGNORE_DIRS = {".git", "__pycache__", "node_modules", ".bin", "tests", ".venv", "dist", "release"}
-IGNORE_FILES = {"aiw.toml", "cz.toml", ".cz.toml", "agent-gateway", "aiw-req", "aiw-say", "aiw-packer", "md-converter"}
-SAY_PROGRAM_ASSETS = {"aiw.toml.example", "profiles", "aiw-say-hotkeys.ahk", "aiw-say-hotkeys.ps1"}
+IGNORE_FILES = {"aiw.toml", "cz.toml", ".cz.toml", "aiw-req"}
 
 
 def load_environment() -> None:
@@ -147,21 +141,7 @@ def compile_components(components: list[str]) -> None:
                                    GOWORK="off", CGO_ENABLED="0", GOOS=system, GOARCH="amd64")
                 linker = "-s -w" + (" -X=aiw/internal/version.Version=snapshot" if versioned else "")
                 run([go, "build", "-trimpath", "-ldflags=" + linker, "-o", str(output), target], cwd, environment)
-        elif component == "http-openai-proxy":
-            source = SRC / "programs/http-openai-proxy"
-            compiler = source / "node_modules/typescript/bin/tsc"
-            if not compiler.is_file():
-                raise PackageError(f"Local TypeScript compiler missing: {compiler}; install dependencies explicitly")
-            BIN.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(prefix=".proxy-", dir=BIN) as temporary:
-                output = Path(temporary)
-                run([tool("node"), str(compiler), "--project", str(source / "tsconfig.json"),
-                     "--outDir", str(output)], source, os.environ.copy())
-                destination = safe_path(ROOT, "bin/http-openai-proxy")
-                if destination.exists():
-                    shutil.rmtree(destination)
-                shutil.copytree(output, destination)
-        print(f"Compiled: {component}" if component in GO or component == "http-openai-proxy" else f"No compile needed: {component}")
+        print(f"Compiled: {component}" if component in GO else f"No compile needed: {component}")
 
 
 def output_files(directory: Path):
@@ -189,21 +169,6 @@ def native_inventory(components: list[str], *, missing: list[str] | None = None)
     for component in components:
         if component in GO:
             files += [safe_path(ROOT, binary(component, system).relative_to(ROOT).as_posix()) for system in SYSTEMS]
-        elif component == "http-openai-proxy":
-            directory = safe_path(ROOT, "bin/http-openai-proxy")
-            try:
-                directory.stat()
-            except FileNotFoundError:
-                if missing is None:
-                    raise PackageError("Compiled proxy output missing; run compile again")
-                missing.append("http-openai-proxy")
-                continue
-            paths = list(output_files(directory))
-            if not paths:
-                if missing is None:
-                    raise PackageError("Compiled proxy output is empty; run compile again")
-                missing.append("http-openai-proxy")
-            files += paths
     inventory = {}
     for path in files:
         try:
@@ -250,7 +215,7 @@ def save_compile_records(records: dict) -> None:
 
 def compile_target(target: str) -> None:
     components = compilation_components(target)
-    native = {item for item in components if item in GO or item == "http-openai-proxy"}
+    native = {item for item in components if item in GO}
     # Invalidate before the first compiler can overwrite output or fail midway.
     records = {name: record for name, record in compile_records().items()
                if name != target and not native.intersection(record["components"])}
@@ -303,7 +268,7 @@ def clean_outputs() -> None:
         print("Nothing to clean")
 
 
-def tree_entries(source: Path, destination: str, *, include_dependencies=False, exclude=None):
+def tree_entries(source: Path, destination: str, *, exclude=None):
     if not source.is_dir():
         raise PackageError(f"Resource directory missing: {source}")
     reject_link(source)
@@ -311,7 +276,7 @@ def tree_entries(source: Path, destination: str, *, include_dependencies=False, 
     entries = []
     for directory, directories, names in os.walk(source, followlinks=False):
         directories[:] = sorted(name for name in directories
-                                if name not in (IGNORE_DIRS - {"node_modules"} if include_dependencies else IGNORE_DIRS)
+                                if name not in IGNORE_DIRS
                                 and (Path(directory) / name).relative_to(source).as_posix() not in excluded)
         for name in directories:
             reject_link(Path(directory) / name)
@@ -330,40 +295,6 @@ def tree_entries(source: Path, destination: str, *, include_dependencies=False, 
 def one(source: Path, target: str, *, config=False, executable=False, system="all"):
     prefix = "common" if system == "all" else system + "-amd64"
     return (source, prefix + "/" + target, target, system, config, executable)
-
-
-def legacy_package_component(component: str, version: str) -> Path:
-    entries = []
-    if component == "gateway":
-        for system in SYSTEMS:
-            source = binary(component, system)
-            entries.append(one(source, source.name, executable=True, system=system))
-        source = SRC / "programs/agent-gateway"
-        entries.append(one(source / "gateway-example.json", "gateway-new.json"))
-        entries.append(one(source / "gateway-example.json", "gateway.json", config=True))
-    elif component == "http-openai-proxy":
-        source = SRC / "programs/http-openai-proxy"
-        entries += tree_entries(BIN / component, component + "/dist")
-        for filename in ("http-openai-proxy.js", "package.json", "package-lock.json", "README.md", "tsconfig.json"):
-            entries.append(one(source / filename, component + "/" + filename))
-        entries += tree_entries(source / "src", component + "/src")
-        entries += tree_entries(source / "node_modules", component + "/node_modules", include_dependencies=True)
-    else:
-        raise PackageError(f"Unknown standalone program: {component}")
-    name = "aiw-" + component
-    doc = ROOT / "docs/usage" / (name + ".md")
-    if doc.is_file():
-        entries.append(one(doc, "docs/usage/" + doc.name))
-    output = DIST / "mist" / version / f"{name}-{version}.zip"
-    write_package(output, name, version, "program", entries)
-    if component == "gateway":
-        for system in SYSTEMS:
-            source = binary(component, system)
-            destination = DIST / "bin" / (system + "-amd64") / source.name
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, destination)
-    print(f"Built: {output}")
-    return output
 
 
 def package_component(component: str, version: str) -> Path:

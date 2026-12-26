@@ -132,7 +132,7 @@ aiw spec <spec-id>
 Numbered FDs use explicit lifecycle and worktree commands:
 
 ```text
-aiw fd new "Feature title" [--issue <issue-id>]
+aiw fd new "Feature title" [--issue <issue-id>] [--handoff] [--worktree]
 aiw fd list
 aiw fd show FD-001
 aiw fd show-report FD-001 [--last]
@@ -153,6 +153,11 @@ aiw git wt status FD-001
 aiw git wt commit FD-001 "message"
 aiw git wt local-merge FD-001
 ```
+
+`fd new` creates a Design record in the current workspace by default. Inside
+Git, use `--worktree` to create the record in an isolated worktree. Use
+`--handoff` to request Planner explicitly. A configured role runner also
+selects handoff. The two flags can be combined.
 
 `fd list` groups active and archived FDs by status and shows priority and title.
 Supported interactive terminals use status and priority colors; redirected
@@ -178,21 +183,16 @@ private session storage, and provider limitations.
 
 ### Translate text with `aiw say`
 
-AIW Say is a text translation plugin. `python build.py build plugins` prepares
-Windows/Linux amd64 binaries and includes both with samples in aiw-plugins.
-`python build.py build plugins` stages Say with the other plugins;
-`python build.py install plugins` installs the existing bundle. Installation preserves an existing Say `aiw.toml`. For manual installation, build
-`src/cmd/aiw-say` from `src/` as `aiw-say.exe` on Windows or `aiw-say` on Linux/WSL,
-and place it in a directory searched by AIW plugin discovery, such as `PATH`.
-The configuration sample is
-[src/programs/aiw-say/aiw.toml.example](../../src/programs/aiw-say/aiw.toml.example).
+`aiw say` is built into AIW. The `aiw-main` package includes configuration,
+profile and hotkey samples under `say/`.
 Say uses the shared `[ai]` provider and its standard environment variables by
 default. Use `[say.llm].provider` / `[say.llm].model` or `--provider` / `--model`
 for command-specific overrides. With no shared provider, Say keeps its OpenAI
 default; set the matching provider credential such as `OPENAI_API_KEY` or
 `DEEPSEEK_API_KEY` in the environment.
-The default `aiw.toml` belongs beside the Say executable, normally in
-`C:\green\aiw\plugins\aiw-say\`; use `--config` for another location.
+The default `aiw.toml` belongs beside the AIW executable. If it has no Say
+settings, AIW also checks the previous `plugins/aiw-say/aiw.toml`. Use
+`--config` for another location.
 
 ```powershell
 aiw say --model "your-model" --target ja "Please confirm tomorrow's meeting."
@@ -207,10 +207,9 @@ failures return a nonzero exit status with empty stdout. Translation sends
 the source text to the configured API.
 
 Use `--mode`, `--style`, `--polite`, `--simple`, and `--profanity` to adjust
-the result, or `--profile` to load a user profile. Phase 1 supports text input;
-clipboard, GUI, file, pair, and glossary modes are not implemented.
-See the [AIW Say guide](../../src/programs/aiw-say/README.md) for installation,
-configuration precedence, profiles, and troubleshooting.
+the result, or `--profile` to load a user profile. `--clipboard` reads from the
+clipboard and `--dialog zenity` opens a dialog.
+See the [AIW Say guide](aiw-say.md) for configuration and troubleshooting.
 
 ### List Tasks
 
@@ -368,9 +367,9 @@ capture, recovery, and revision rules.
 
 ## Shell Completion
 
-The completion generator supports PowerShell, Bash, Zsh, and Fish. It completes
-top-level commands, common subcommands, and task IDs discovered from the
-current directory's `openspec/changes` folder.
+The completion generator supports PowerShell, Bash, Zsh, and Fish. It suggests
+root commands, `git wt` subcommands, and `fd` subcommands, FD IDs, and `close`
+outcomes at their respective argument positions.
 
 `aiw setup-project` installs persistent completion for the detected shell by
 default. When the marked completion block is already present, it makes no
@@ -429,9 +428,8 @@ directory:
 aiw completion fish > ~/.config/fish/completions/aiw.fish
 ```
 
-Run completion commands from the repository root, or from another directory
-that contains the relevant `openspec/changes` folder, so task ID completion can
-discover the available tasks.
+Use completion from the repository root to discover active and archived FD IDs
+under `docs/features` and `docs/features/archive`.
 
 ## Workflow backend selection
 

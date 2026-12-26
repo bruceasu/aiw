@@ -15,8 +15,8 @@ from unittest.mock import Mock, patch
 
 
 SRC = Path(__file__).resolve().parents[1] / "src"
-GENERATOR = SRC / "plugins/aiw-ai-gen-index.py"
-INDEXER = SRC / "plugins/aiw-ai-code-index.py"
+GENERATOR = SRC / "internal/commands/codeindex/generate-ai-index"
+INDEXER = SRC / "internal/commands/codeindex/ai-code-index"
 NATIVE = (platform.system() in {"Windows", "Linux"}
           and platform.machine().lower() in {"amd64", "x86_64"})
 
@@ -86,7 +86,7 @@ class CodeIndexTest(unittest.TestCase):
         self.assertEqual(symbol["line_start"], 3)
 
     def test_empty_ctags_result_and_unhandled_file_are_distinct(self):
-        generator = runpy.run_path(str(SRC / "programs/ai-code-tools/generate-ai-index"))
+        generator = runpy.run_path(str(SRC / "internal/commands/codeindex/generate-ai-index"))
         selected = {}
         for name in ("empty.py", "fallback.py"):
             path = self.repo / name
@@ -106,7 +106,7 @@ class CodeIndexTest(unittest.TestCase):
             parse([json.dumps(tag).encode()], selected)
 
     def test_unavailable_backend_and_explicit_modes(self):
-        generator = runpy.run_path(str(SRC / "programs/ai-code-tools/generate-ai-index"))
+        generator = runpy.run_path(str(SRC / "internal/commands/codeindex/generate-ai-index"))
         (self.repo / "fallback.py").write_text("class Example:\n    pass\n", encoding="utf-8")
         build = generator["build_index"]
         unavailable = Mock(side_effect=generator["CtagsUnavailable"]("unavailable"))
@@ -144,7 +144,7 @@ class CodeIndexTest(unittest.TestCase):
         previous = [{"name": "other", "path": str(self.home / "other")}]
         registry.write_text(json.dumps(previous), encoding="utf-8")
         db_path = self.store / "db.sqlite"
-        scan = runpy.run_path(str(SRC / "programs/ai-code-tools/ai-code-index"))["scan_repo"]
+        scan = runpy.run_path(str(SRC / "internal/commands/codeindex/ai-code-index"))["scan_repo"]
         with patch.dict(scan.__globals__, APP_DIR=self.store, REPOS_JSON=registry, DB_PATH=db_path):
             for replacement in (b"", b'{"file":"new.py","name":"after"}\n'):
                 symbols.write_bytes(replacement)

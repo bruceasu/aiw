@@ -30,12 +30,11 @@
 | `AIW_INSTALL_DIR` | 包安装目标目录 | `--dest` 等显式目标优先；缺省为环境值（支持 `~`），再回退 Windows `C:\green\aiw`、其他系统 `~/apps/aiw`。安装 hook 内会被覆盖为实际目标。 | [缺省目标](../../src/plugins/aiw-pkg/manager.py#L20)、[hook](../../src/plugins/aiw-pkg/manager.py#L283) |
 | `AIW_SKILLS_SOURCE_ROOT` | Skill 源目录 | `pkg`：非空环境 > 源码/安装树 `skills`；assist：环境值若非空则只使用该根，否则按 `<workspace>/src/skills` → `<exe>/skills` → `<workspace>/.agents/skills` 查找。 | [pkg](../../src/plugins/aiw-pkg/skill_management.py#L55)、[assist](../../src/internal/commands/assist/context.go#L112) |
 | `AIW_REQ_BINARY` | Python req 包装器的实际二进制 | 插件同目录 `aiw-req.exe`（Windows）或 `aiw-req`（Linux）；非空环境覆盖，文件缺失则失败。 | [包装器](../../src/plugins/aiw-req/aiw-req.py#L20) |
-| `AIW_PACKER_BINARY` | packer 包装器的实际二进制 | 插件同目录 `aiw-packer[.exe]`；非空环境覆盖。 | [包装器](../../src/plugins/aiw-packer/aiw-packer.py#L12) |
 | `AIW_FD_ROLE_RUNNER` | FD 角色派发程序文件 | 空/未设置则保留 pending handoff，打印人工 claim 提示，不自动启动角色。非空按路径解析，必须是文件；以 role、FD 路径、事件路径为参数运行。 | [派发](../../src/plugins/aiw-fd.py#L1106) |
 | `AIW_ISSUE_SESSION` | Issue 对话动作准备所绑定的活动 Session | 无默认；prepare 缺少有效 ID 则报错。对话执行时临时设为当前 Session，完成后恢复原值。 | [使用](../../src/cmd/aiw-req/issue-chat.go#L36)、[临时设置](../../src/cmd/aiw-req/issue-chat.go#L112) |
 | `AIW_REQUIREMENT_SESSION` | 兼容旧 Requirement 的新 Issue 对话绑定 | 无默认；非空时创建后绑定该 Session，未设置则不做此绑定。 | [创建](../../src/cmd/aiw-req/issue-create.go#L19) |
 | `AIW_SHELL` | setup-project 补全目标 Shell | 支持 `powershell/bash/zsh/fish`；不匹配或缺省时看 `SHELL`，再在 Windows 检查 `PSModulePath`；无法识别则无自动目标。 | [检测](../../src/plugins/aiw-setup-project.py#L86) |
-| `CODEX_HOME` | cxs 读取的 Codex 数据目录 | 未设置为 `~/.codex`；空字符串被 `Path` 解释为当前目录。gateway 也允许向 Codex 子进程透传此变量。 | [cxs](../../src/plugins/aiw-cxs.py#L42)、[gateway](../../src/programs/agent-gateway/config.go#L159) |
+| `CODEX_HOME` | cxs 读取的 Codex 数据目录 | 未设置为 `~/.codex`；空字符串被 `Path` 解释为当前目录。 | [cxs](../../src/plugins/aiw-cxs.py#L42) |
 | `AIW_GIT_GUIDE_MODEL` | git guide 使用的 Codex 模型 | 未设置为 `gpt-6-luna`；空字符串保留。 | [模型](../../src/plugins/aiw-git/git-guide.py#L44) |
 | `GITHUB_TOKEN` | GitHub 插件访问令牌 | 无内置默认；未设置返回空凭据并由调用路径处理。 | [读取](../../src/plugins/aiw-github/aiw-github.py#L48) |
 
@@ -50,7 +49,7 @@
 | `AIW_LLM_BASE_URL` | Go 全局 API 地址 | TOML/provider 环境值，否则对应地址默认 | 高于 provider 环境 |
 | `AIW_LLM_API_KEY` | Go 全局 API 密钥 | TOML/provider 环境值，否则空 | 高于 provider 环境，无内置通用密钥 |
 | `OPENAI_MODEL` | OpenAI 模型 | `gpt-4o-mini` | provider 环境高于 TOML；旧 RunLLM 则低于调用配置 |
-| `OPENAI_BASE_URL` | OpenAI API 根地址 | `https://api.openai.com/v1` | 同上；say 与独立 proxy 另见后文 |
+| `OPENAI_BASE_URL` | OpenAI API 根地址 | `https://api.openai.com/v1` | `aiw say` 也使用此设置 |
 | `OPENAI_API_KEY` | OpenAI 凭据 | 空 | OpenAI provider 被选中时使用；共享默认和支持它的命令读取 |
 | `DEEPSEEK_MODEL`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_API_KEY` | DeepSeek 模型、Responses API 根地址和凭据 | `deepseek-flash`、`https://api.deepseek.com`、空 | 仅 DeepSeek provider 读取；共享配置、CZ 和 Git guide 共用 |
 | `GEMINI_MODEL` | Gemini 模型 | `gemini-1.5-flash` | 同上 |
@@ -68,7 +67,7 @@
 
 `ConfigFromEnv(name, model)` 是更窄的辅助函数，只读取对应 provider 的 key/base，不读取上述模型环境或 `AIW_LLM_*`；模型由参数提供。旧 `RunLLM` 对 `llamacpp` 别名与 `llama.cpp` 的环境映射也并非完全对称，建议使用规范名 `llama.cpp`。[辅助函数](../../src/internal/ai/provider.go#L207)、[旧映射](../../src/internal/ai/llm.go#L133)
 
-`aiw say` 使用共享 `[ai]` provider 与标准 provider 环境变量；`[say.llm]` 和 CLI 参数可覆盖 provider/model。未配置共享 provider 时保留 OpenAI 默认行为。[配置解析](../../src/internal/say/config.go)、[命令入口](../../src/cmd/aiw-say/run.go)
+`aiw say` 使用共享 `[ai]` provider 与标准 provider 环境变量；`[say.llm]` 和 CLI 参数可覆盖 provider/model。未配置共享 provider 时保留 OpenAI 默认行为。[配置解析](../../src/internal/say/config.go)、[命令入口](../../src/internal/commands/saycmd/run.go)
 
 ## 4. Python CZ 与 Git AI 命令
 
@@ -87,7 +86,7 @@ Python CZ 和 `aiw git` Python AI 命令默认继承共享 `[ai]` provider 与�
 
 Python cz 探测/执行 CLI 时自动注入 `CI=1`、`GIT_TERMINAL_PROMPT=0`，实际生成另加 `AIW_CZ_READ_ONLY=1`；它们是子进程标记，不是关闭安全约束的用户开关。[实现](../../src/plugins/aiw-cz/cz_providers.py#L44)
 
-## 5. `aiw ai`、HTTP OpenAI Proxy 与 Gateway
+## 5. `aiw ai`与外部 Gateway
 
 `aiw ai` 默认使用 AIW `[ai]` 配置及标准 `AIW_LLM_*` 环境变量；`--backend gateway` 选择 Agent Gateway。只提供 `--url` 也会兼容性地选择 Gateway。[路由与配置](../../src/plugins/aiw-ai/README.md)
 
@@ -98,24 +97,6 @@ Python cz 探测/执行 CLI 时自动注入 `CI=1`、`GIT_TERMINAL_PROMPT=0`，�
 | `AIW_AI_PROVIDER` | 已移除的旧 Provider 接口 | 无 | **设置为非空即报错**；用 `--backend` 选择路由、用 `AIW_LLM_PROVIDER` 选择 AIW Provider |
 | `AIW_AGENT_PROXY_PORT` | Gateway 客户端默认服务端口 | `43127` | 仅 Gateway 路由读取；`--url` 优先；默认目标为 `http://127.0.0.1:<port>/v1/responses`；端口须为 1–65535 整数 |
 | `EDITOR` | `aiw ai` 编辑提示词所用程序 | 无 | 启用编辑流程时要求非空；不回退 `GIT_EDITOR`/`VISUAL`。[实现](../../src/plugins/aiw-ai/editor.mjs#L6) |
-
-独立 `src/programs/http-openai-proxy` 使用以下变量。JavaScript `||` 意味着空字符串会继续回退。[监听配置](../../src/programs/http-openai-proxy/src/config.ts#L5)、[provider 配置](../../src/programs/http-openai-proxy/src/providers.ts#L23)
-
-| 变量 | 含义 | 未设置的默认或回退 | 优先级/限制 |
-| --- | --- | --- | --- |
-| `HTTP_OPENAI_PROXY_HOST` | HTTP 监听 IPv4 | `AIW_AGENT_PROXY_HOST` → `127.0.0.1` | 规范名优先；必须 IPv4 |
-| `AIW_AGENT_PROXY_HOST` | 上述监听地址的兼容变量 | `127.0.0.1` | 仅 proxy 读取；`aiw ai` 的 Gateway 默认客户端固定 loopback，不读取此 host |
-| `HTTP_OPENAI_PROXY_PORT` | HTTP 监听端口 | `AIW_AGENT_PROXY_PORT` → `43127` | 规范名优先；1–65535 整数 |
-| `HTTP_OPENAI_PROXY_STATE_DIR` | 结果与审计状态目录 | `AIW_AGENT_PROXY_STATE_DIR` → OS 临时目录下 `http-openai-proxy` | 规范名优先；结果在 `results/`，审计在 `audit.jsonl` |
-| `AIW_AGENT_PROXY_STATE_DIR` | 状态目录兼容变量 | 同上 | 低于规范名 |
-| `HTTP_OPENAI_PROXY_API_KEY` | 上游 API Key | `OPENAI_API_KEY` → 无 | 缺少密钥返回 provider 未配置 |
-| `HTTP_OPENAI_PROXY_API_PROFILE` | 上游 API 模式 | `OPENAI_API_PROFILE` → `openai` | 仅 `openai`、`aiw_gateway`；后者不支持 reasoning 选项 |
-| `OPENAI_API_PROFILE` | 上游模式后备变量 | `openai` | 低于规范名；不是 Go 全局配置变量 |
-| `HTTP_OPENAI_PROXY_BASE_URL` | 上游 API 根地址 | `OPENAI_BASE_URL` → `https://api.openai.com/v1` | 仅 HTTPS 或 loopback HTTP；禁用 URL 凭据、query、fragment |
-
-Gateway 的上游密钥变量名由配置决定，没有固定前缀：`principals[].upstream_api_key_env` 优先，未指定时取全局 `proxy_api_key_env`。它们的**值是变量名**，程序再读取该名称的进程环境。启用的主体在 `openai_proxy` 模式下必须拿到非空、无空白的密钥，否则配置失败；无密钥默认，也不自动假定 `OPENAI_API_KEY`。[实现](../../src/programs/agent-gateway/config.go#L114)
-
-Gateway Codex 子进程只透传白名单：`PATH`、`HOME`、`USERPROFILE`、`SYSTEMROOT`、`WINDIR`、`APPDATA`、`LOCALAPPDATA`、`TEMP`、`TMP`、`CODEX_HOME`、`HTTPS_PROXY`、`HTTP_PROXY`、`NO_PROXY`。未设置则不注入默认；其他宿主变量不会由这条路径透传。[白名单](../../src/programs/agent-gateway/config.go#L159)
 
 ## 6. 通知与旧 Teams 脚本
 
@@ -132,15 +113,10 @@ Gateway Codex 子进程只透传白名单：`PATH`、`HOME`、`USERPROFILE`、`S
 | `SEND_MESSAGE_URL` | 完整服务 URL | 空，随后按 host/profile/channel/mode 构造 | `--url` > 环境；完整 URL 优先于分段地址 |
 | `SEND_MESSAGE_MODE` | `text/card/card-json` 模式 | `text` | `--mode` > 由显式 URL 检测出的模式 > 此变量 > 默认 |
 
-## 7. 文件转换与编译器插件
+## 7. 编译器插件
 
 | 变量 | 含义 | 未设置的默认或回退、优先级 | 源码 |
 | --- | --- | --- | --- |
-| `AIW_MD_CONVERTER` | Markdown 转换二进制 | 非空环境指定值优先；否则插件同目录 → `src/programs/md-converter/bin` → PATH 中 `md-converter`。显式值不可用则失败，不继续 fallback。 | [查找](../../src/plugins/aiw-file-convert/common.py#L31) |
-| `AIW_CONVERT_PANDOC` | Pandoc 可执行程序 | PATH 中 `pandoc`；显式环境优先，不可用则失败 | [查找](../../src/plugins/aiw-file-convert/common.py#L31) |
-| `AIW_CONVERT_ANTIWORD` | antiword 可执行程序 | PATH 中 `antiword`；显式环境优先，不可用则失败 | [查找](../../src/plugins/aiw-file-convert/common.py#L31) |
-| `AIW_CONVERT_BROWSER` | md-converter 无头浏览器 | 显式值优先，否则自动找 Edge/Chrome/Chromium；Windows 还搜索标准安装目录。找不到则报错。 | [浏览器发现](../../src/programs/md-converter/browser.go#L20) |
-| `ANTIWORDHOME` | 外部 antiword 映射文件目录 | AIW 不设置默认，透传给外部工具；Windows 依赖指导要求提供映射文件 | [依赖指导](../../src/plugins/aiw-file-convert/common.py#L17) |
 | `BCC_ROOT` | Borland BCC 根目录 | 非空环境 → PATH 中 `bcc32.exe` 的上两级目录 → `C:\green\Borland\BCC55` | [检测](../../src/plugins/aiw-bcc.py#L89) |
 | `VC_HOME`、`VC_ROOT`、`VSINSTALLDIR` | MSVC 根目录候选 | 按所列顺序取首个非空值 → PATH 中 `cl.exe` 的目录 → `D:\green\VCompiler` | [检测](../../src/plugins/aiw-vc.py#L38) |
 | `TCC_HOME`、`TCC_ROOT`、`TCC_DIR` | Tiny C Compiler 根目录候选 | 按所列顺序取首个非空值 → PATH 中 `tcc.exe/tcc` 的目录 → `c:\green\tcc` | [检测](../../src/plugins/aiw-tcc.py#L36) |
@@ -164,14 +140,8 @@ Gateway Codex 子进程只透传白名单：`PATH`、`HOME`、`USERPROFILE`、`S
 | 场景 | 变量与实际注入值 | 源码 |
 | --- | --- | --- |
 | 根 build.py Go 编译 | `GOPROXY=off`、`GOSUMDB=off`、`GOTOOLCHAIN=local`、`GOFLAGS=""`、`GOWORK=off`、`CGO_ENABLED=0`、`GOOS=<目标系统>`、`GOARCH=amd64` | [设置](../../build.py#L151) |
-| gateway compile | `GOPROXY=off`、`GOSUMDB=off`、`GOTOOLCHAIN=local`、`CGO_ENABLED=0`；分别 `GOOS=windows/linux`、`GOARCH=amd64` | [脚本](../../src/programs/agent-gateway/scripts/compile.py#L8) |
-| md-converter compile | 上述离线与 CGO 值，加 `GOCACHE=<repo>/.ai/compile-cache/md-converter`；不主动覆盖 GOOS/GOARCH | [脚本](../../src/programs/md-converter/scripts/compile.py#L10) |
-| packer compile | 上述离线与 CGO 值，加 `GOFLAGS=""`、`GOWORK=off`、`GOCACHE=<repo>/.ai/compile-cache/packer` | [脚本](../../src/programs/aiw-packer/scripts/compile.py#L12) |
-| packer package | `GOPROXY=off`、`GOSUMDB=off`、`GOTOOLCHAIN=local`、`CGO_ENABLED=0`、`GOFLAGS=""`、`GOWORK=off` | [脚本](../../src/programs/aiw-packer/scripts/package.py#L13) |
 | 根 scripts/test.py，仅测试 | `GOCACHE=<repo>/.ai/tmp/go-tests/cache`；`GOTMPDIR/TMP/TEMP/TMPDIR=<repo>/.ai/tmp/go-tests/tmp`；`GOPROXY/GOSUMDB=off` | [脚本](../../scripts/test.py#L30) |
 | FD smoke，仅测试 | `AIW_FD_ROLE_RUNNER=<临时 runner 路径>` | [脚本](../../scripts/fd_smoke.py#L63) |
-| proxy 本地 smoke，仅测试 | 临时 `AIW_AGENT_PROXY_STATE_DIR`、虚拟 `OPENAI_API_KEY` | [脚本](../../src/programs/http-openai-proxy/scripts/smoke-local.mjs#L10) |
-| proxy 联网检查脚本，仅手动验证 | 必须有 `OPENAI_API_KEY`；`OPENAI_MODEL` 缺省为 `gpt-6-luna`；gateway 检查另设临时 `AIW_AGENT_PROXY_STATE_DIR` | [直连检查](../../src/programs/http-openai-proxy/scripts/check-openai.mjs#L1)、[gateway 检查](../../src/programs/http-openai-proxy/scripts/check-openai-gateway.mjs#L8) |
 
 ## 9. AIW 自动注入与剔除
 
@@ -210,12 +180,10 @@ hook 同时把 `AIW_INSTALL_DIR` 覆盖为实际安装根目录。[hook 实现](
 | `SHELL`、`PSModulePath` | setup-project Shell 判断与 PowerShell profile 目录选择 | SHELL 支持 bash/zsh/fish；Windows 非空 PSModulePath 可推断 PowerShell，含 windowspowershell 时选对应目录 | [检测](../../src/plugins/aiw-setup-project.py#L86) |
 | `WSL_INTEROP`、`WSL_DISTRO_NAME` | say 剪贴板判断 WSL | 任一非空进入 WSL 剪贴板候选路径；都空则不使用该判断 | [实现](../../src/internal/say/clipboard_unix.go#L64) |
 | `WAYLAND_DISPLAY`、`DISPLAY` | say 图形窗口/剪贴板可用性 | 非空 WAYLAND_DISPLAY 优先 Wayland 候选，DISPLAY 选 X11；都空时 GUI 路径报不可用 | [剪贴板](../../src/internal/say/clipboard_unix.go#L92)、[窗口](../../src/internal/say/dialog_platform_unix.go#L13) |
-| `ProgramFiles`、`ProgramFiles(x86)`、`LocalAppData` | Windows 浏览器安装目录搜索 | 无 AIW 默认；缺少时继续其他浏览器候选 | [发现](../../src/programs/md-converter/browser.go#L24) |
-| `SYSTEMROOT`、`WINDIR`、`LOCALAPPDATA`、`TEMP`、`TMP` | 子进程运行基础目录/临时目录 | 保留白名单中的原值，无 AIW 默认；测试脚本覆盖值见第 8 节 | [通知](../../src/plugins/aiw-notify/aiw-notify.py#L127)、[gateway](../../src/programs/agent-gateway/config.go#L159) |
-| `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` | gateway Codex 子进程代理环境 | 白名单透传原值；代理解释由外部工具负责，无 AIW 默认。md-converter 自身浏览器 loopback 连接明确不用环境代理 | [透传](../../src/programs/agent-gateway/config.go#L159)、[loopback](../../src/programs/md-converter/browser.go#L53) |
+| `SYSTEMROOT`、`WINDIR`、`LOCALAPPDATA`、`TEMP`、`TMP` | 子进程运行基础目录/临时目录 | 保留白名单中的原值，无 AIW 默认；测试脚本覆盖值见第 8 节 | [通知](../../src/plugins/aiw-notify/aiw-notify.py#L127) |
 
 ## 11. 核查记录与维护
 
 本次仅用 `rg` 索引环境读取/注入点，用 PowerShell `Get-Content` 阅读相关源码、`.env.example` 与技能契约，并据此编写文档。未运行项目程序、测试、编译、最终产物构建、formatter、linter、验证脚本、网络请求或 Git 写入；本文的行为描述是静态证据，不是运行结果。
 
-新增环境读取时，应同步更新变量名、含义、空值规则、默认值、入口优先级与源码链接。动态 `credential_env`、`proxy_api_key_env` 和 `upstream_api_key_env` 由部署配置选名，无法静态枚举每个部署实际使用的名称；应在部署自己的配置清单中登记名称，密钥值放入其凭据管理系统。
+新增环境读取时，应同步更新变量名、含义、空值规则、默认值、入口优先级与源码链接。部署配置选择的 `credential_env` 名称应登记在该部署的配置清单，密钥值则存放在凭据管理系统。

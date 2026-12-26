@@ -13,6 +13,8 @@ import tempfile
 import uuid
 from pathlib import Path
 
+from _worktree_ops import WorktreeError, protected_paths
+
 
 META = {
     "name": "wt",
@@ -28,10 +30,6 @@ META = {
 }
 
 FD_ID_RE = re.compile(r"^FD-(\d{3,})$", re.IGNORECASE)
-
-
-class WorktreeError(Exception):
-    pass
 
 
 def git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -417,7 +415,13 @@ def changed_paths(path: Path) -> set[str]:
 
 
 def overlapping(left: str, right: str) -> bool:
-    return left == right or left.startswith(right + "/") or right.startswith(left + "/")
+    left_path, right_path = Path(left), Path(right)
+    return (left_path == right_path or left_path in right_path.parents
+            or right_path in left_path.parents)
+
+
+def delivery_local_paths(path: Path) -> set[str]:
+    return changed_paths(path) | {relative.as_posix() for relative in protected_paths(path)}
 
 
 def no_operation(path: Path, label: str) -> None:
@@ -439,6 +443,10 @@ def no_operation(path: Path, label: str) -> None:
 
 def clean_worktree(path: Path, label: str) -> None:
     no_operation(path, label)
+    protected = protected_paths(path)
+    if protected:
+        raise WorktreeError(f"cannot verify local contents of {min(protected)} in {label}; "
+                            "inspect assume-unchanged and skip-worktree flags with git ls-files -v")
     if changed_paths(path):
         raise WorktreeError(f"{label} has uncommitted changes; no operation was started")
 
@@ -455,7 +463,7 @@ def deliver_with_parent_edits(parent: Path, source_oid: str, parent_oid: str,
     if changes.returncode:
         raise WorktreeError("cannot determine squash paths; parent preserved")
     paths = [value for value in changes.stdout.split("\0") if value]
-    collisions = sorted(local for local in changed_paths(parent)
+    collisions = sorted(local for local in delivery_local_paths(parent)
                         if any(overlapping(local, delivered) for delivered in paths))
     if collisions:
         raise WorktreeError("delivery would touch parent edits: " + ", ".join(collisions) +
@@ -565,7 +573,7 @@ def cleanup_delivered_worktree(
         if delivered_paths.returncode:
             raise WorktreeError("cannot inspect delivered paths before cleanup")
         touched = {value for value in delivered_paths.stdout.split("\0") if value}
-        if any(overlapping(local, value) for local in changed_paths(parent_path) for value in touched):
+        if any(overlapping(local, value) for local in delivery_local_paths(parent_path) for value in touched):
             raise WorktreeError("parent index/worktree still has edits on delivered paths; "
                                 "verify index refresh before cleanup; do not repeat squash")
         current_source = git(worktree_path, "rev-parse", "--verify", "HEAD")
@@ -665,7 +673,7 @@ def local_merge(raw_id: str) -> int:
                                           parent_path, source_oid,
                                           prior_delivery_oid, None)
 
-    if changed_paths(parent_path):
+    if delivery_local_paths(parent_path):
         code, delivered_oid = deliver_with_parent_edits(parent_path, source_oid, parent_before.stdout.strip(),
                                                        fd_id, data["branch"])
         if code or delivered_oid is None:

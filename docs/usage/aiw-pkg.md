@@ -193,8 +193,8 @@ the canonical source; use aiw pkg skill install <name> / --all separately to mat
 agent copies. Individual skill names and plugin commands stay unchanged.
 
 aiw-main, aiw-plugins and aiw-skills have no same-version cross dependencies and
-can be updated separately. aiw-core explicitly selects all three; aiw-all adds
-gateway and http-openai-proxy. There is no core/extension split within the bundles.
+can be updated separately. `aiw-core` and the compatibility collection
+`aiw-all` both select those three packages.
 Old individual plugin/skill/resource and plugin-runtime build targets, aliases and
 wrapper scripts are removed. This layout requires a clean NEW_ROOT; migration of
 old package records is not provided. Existing ownership checks reject collisions.
@@ -274,7 +274,7 @@ The independent `aiw-docs` resource package installs usage documents under
 `docs/reference/usage` and the root README under `docs/reference/README.md`.
 It does not take ownership of the usage files installed by individual packages.
 
-Targets come from one catalog: programs (aiw, gateway, http-openai-proxy),
+Targets come from one catalog: the main program (`aiw`),
 the plugins and skills payload bundles, docs, and aiw-core / aiw-all collections.
 Only bin and all are combination groups. all includes docs and every catalog package,
 with dependencies deduplicated. Full aliases aiw-main, aiw-plugins, aiw-skills and
@@ -379,8 +379,8 @@ No tests, builds, downloads or publish operations are implied by reading this gu
 ### Package usage document ownership
 
 Program packages include their own guides under `docs/usage`. If package names
-share a prefix, the longest matching name owns the guide: for example,
-`aiw-file-convert.md` belongs to `aiw-file-convert`, not `aiw-file`.
+share a prefix, the longest matching name owns the guide. The guides for the
+built-in `say` and code index commands ship with `aiw-main`.
 The `aiw-docs` resource installs its reference copy under `docs/reference`.
 Existing ZIPs keep their original metadata; rebuild affected packages explicitly
 before installing them again. Updating this source does not modify installed

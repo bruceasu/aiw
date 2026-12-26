@@ -1911,10 +1911,14 @@ def prepare_event(base: Path, name: str, kind: str, producer: str, artifact: str
     content = fd_path.read_text(encoding="utf-8")
     old_status = status(content)
     allowed, new_status, target_role = ALLOWED[kind]
-    if kind == "implementation-ready" and independent_testing(content):
-        new_status, target_role = "Pending Test", "tester"
-    elif kind == "implementation-ready" and not independent_review_required(base, name, content):
-        new_status, target_role = "Complete", "pm"
+    review_required = False
+    if kind == "implementation-ready":
+        if independent_testing(content):
+            new_status, target_role = "Pending Test", "tester"
+        else:
+            review_required = independent_review_required(base, name, content)
+            if not review_required:
+                new_status, target_role = "Complete", "pm"
     if old_status not in allowed:
         raise FDError(f"{kind} is not valid from {old_status}")
     expected_producer = ROLE_PRODUCERS.get(kind)
@@ -1929,8 +1933,7 @@ def prepare_event(base: Path, name: str, kind: str, producer: str, artifact: str
     ensure_ready(content, kind)
     artifact_ref = safe_artifact(base, artifact)
     previous = latest_event(base, name)
-    if (kind == "implementation-ready" and not independent_review(content)
-            and independent_review_required(base, name, content)):
+    if kind == "implementation-ready" and not independent_review(content) and review_required:
         raise FDError("recorded independent review cannot be downgraded to Self; restore Independent policy")
     evidence_kinds = {
         "implementation-ready": "worker-report",
@@ -2266,15 +2269,11 @@ def close_locked(base: Path, name: str, outcome: str, reason: str,
         latest = latest_event(base, name)
     original_content = content
     current = status(content)
-    needs_review = independent_review_required(base, name, content) if outcome == "Complete" and not force else True
-    if outcome == "Complete" and not force:
+    completing = outcome == "Complete" and not force
+    reviewed_complete = completing and independent_review_required(base, name, content)
+    if completing:
         ensure_ready(content, "implementation-ready")
-    if outcome == "Complete" and not force and needs_review and current != "Complete":
-        if not latest or latest[1]["event_type"] != "verification-passed":
-            raise FDError(
-                "Complete is blocked: no Reviewer verification-passed event exists for the current FD. "
-                "Complete the Reviewer flow for this FD, then retry the archive")
-    if outcome == "Complete" and not force and not needs_review:
+    if completing and not reviewed_complete:
         if current not in {"Open", "In Progress", "Complete"}:
             raise FDError("Self completion requires an Open, In Progress or Complete FD")
         verification = re.search(r"(?ms)^## Verification[ \t]*\r?\n(.*?)(?=^## |\Z)", content)
@@ -2289,7 +2288,7 @@ def close_locked(base: Path, name: str, outcome: str, reason: str,
         raise FDError("FD is already closed or deferred")
     if not force and outcome != "Complete" and (not reason.strip() or any(char in reason for char in "\r\n")):
         raise FDError("Deferred and Closed require a one-line --reason")
-    if outcome == "Complete" and not force and needs_review:
+    if reviewed_complete:
         if not latest or latest[1]["event_type"] != "verification-passed":
             raise FDError(
                 "Complete is blocked: no Reviewer verification-passed event exists for the current FD. "
@@ -2324,7 +2323,7 @@ def close_locked(base: Path, name: str, outcome: str, reason: str,
             raise FDError(f"archive destination parent is unsafe: {parent}")
         parent = parent.parent
     moves = evidence_moves(base, name)
-    if outcome != "Complete" or force or not needs_review:
+    if not reviewed_complete:
         content = STATUS_RE.sub(f"**Status:** {outcome}", content, count=1)
         content = REVISION_RE.sub(f"**Revision:** {revision(content) + 1}", content, count=1)
     date_label = "Completed" if outcome == "Complete" else "Closed"

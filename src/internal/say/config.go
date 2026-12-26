@@ -32,6 +32,7 @@ func DefaultConfig() Config {
 }
 
 // LoadBase reads the executable-directory aiw.toml, or the explicit override.
+// An older plugin configuration is used when the main file has no Say settings.
 // A missing default file is allowed; an explicit missing file is an error.
 func LoadBase(exePath, override string) (Config, error) {
 	cfg := DefaultConfig()
@@ -46,6 +47,16 @@ func LoadBase(exePath, override string) (Config, error) {
 	values, exists, err := readConfig(path)
 	if err != nil {
 		return Config{}, fmt.Errorf("read config %s: %w", path, err)
+	}
+	if !explicit && len(values) == 0 {
+		legacyPath := filepath.Join(filepath.Dir(exePath), "plugins", "aiw-say", "aiw.toml")
+		legacyValues, legacyExists, err := readConfig(legacyPath)
+		if err != nil {
+			return Config{}, fmt.Errorf("read config %s: %w", legacyPath, err)
+		}
+		if legacyExists {
+			path, values, exists = legacyPath, legacyValues, true
+		}
 	}
 	if !exists {
 		if explicit {

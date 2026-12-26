@@ -22,14 +22,14 @@ Issue 用于需要讨论与批准的目标；明确的工程请求可直接进�
 | 场景 | 指南 |
 |---|---|
 | 询问 aiw 用法 | [AIW Ask](usage/aiw-ask.md) |
-| 建立代码索引、检索符号和处理更新失败 | [代码索引工具](../src/programs/ai-code-tools/README.md) |
+| 建立代码索引、检索符号和处理更新失败 | [代码索引工具](usage/aiw-code-index.md) |
 | 研究、原型、文章修改、多课程教学与恢复 | [辅助对话](usage/aiw-auxiliary.md) |
 | 管理 GitHub Issues | [GitHub Issues 集成](usage/aiw-github-issues.md) |
 | 无需 FD 创建、提交、同步、合并和清理 Git 工作树 | [一般 Git 工作树](usage/aiw-git-worktrees.md) |
 | 导出或应用 Git patch | [Git patch](usage/aiw-git-patch.md) |
 | 使用 AI 辅助 Git 操作 | [AI Git 命令](usage/aiw-git-ai.md) |
 | 配置提交向导 | [CZ 配置](usage/cz-configuration.md)、[Python 运行时](usage/cz-python-runtime.md) |
-| 翻译文本 | [AIW Say](../src/programs/aiw-say/README.md) |
+| 翻译文本 | [AIW Say](usage/aiw-say.md) |
 | 使用 cxs、bcc、tcc 或 vc 工具 | [cxs](usage/aiw-cxs.md)、[bcc](usage/aiw-bcc.md)、[tcc](usage/aiw-tcc.md)、[vc](usage/aiw-vc.md) |
 | 继续旧 REQ 记录 | [Requirement 兼容入口](usage/aiw-requirement.md) |
 

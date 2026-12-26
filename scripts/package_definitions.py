@@ -24,12 +24,9 @@ def ref(name, version):
 
 
 def collection_members(name):
-    members = ["aiw-main", "aiw-plugins", "aiw-skills"]
-    if name == "aiw-core":
-        return members
-    if name == "aiw-all":
-        return members + ["aiw-gateway", "aiw-http-openai-proxy"]
-    raise PackageError(f"Unknown release collection: {name}")
+    if name not in COLLECTIONS:
+        raise PackageError(f"Unknown release collection: {name}")
+    return ["aiw-main", "aiw-plugins", "aiw-skills"]
 
 
 def usage_document_owner(stem):
@@ -55,8 +52,7 @@ def plugin_entries(component):
     directory = c.SRC / "plugins" / name
     if directory.is_dir():
         private_files = PLUGIN_PRIVATE_FILES.get(component, ())
-        excluded = set(private_files) | (set(c.SAY_PROGRAM_ASSETS) if component == "say" else set())
-        entries = c.tree_entries(directory, "plugins/" + name, exclude=excluded)
+        entries = c.tree_entries(directory, "plugins/" + name, exclude=set(private_files))
         entries += [c.one(c.SRC / "plugins" / filename, f"plugins/{name}/{filename}")
                     for filename in private_files]
         if component in c.GO:
@@ -64,31 +60,9 @@ def plugin_entries(component):
                 native = c.binary(component, system)
                 entries.append(c.one(native, "plugins/" + name + "/" + native.name,
                                      executable=True, system=system))
-        if component == "say":
-            source = c.SRC / "programs/aiw-say"
-            for filename in ("aiw.toml.example", "aiw-say-hotkeys.ahk", "aiw-say-hotkeys.ps1"):
-                entries.append(c.one(source / filename, "plugins/aiw-say/" + filename))
-            entries += c.tree_entries(source / "profiles", "plugins/aiw-say/profiles")
-            entries.append(c.one(source / "aiw.toml.example", "plugins/aiw-say/aiw.toml", config=True))
     else:
         source = c.SRC / "plugins" / (name + ".py")
-        if component in {"ai-code-index", "ai-gen-index"}:
-            source = c.SRC / "programs/ai-code-tools" / (
-                "ai-code-index" if component == "ai-code-index" else "generate-ai-index")
         entries = [c.one(source, "plugins/" + name + ".py")]
-        if component == "ai-gen-index":
-            vendor = source.parent / "third_party/universal-ctags"
-            target = "plugins/third_party/universal-ctags"
-            entries.append(c.one(vendor / "README.md", target + "/README.md"))
-            entries.append(c.one(vendor / "ctags-ab95af1.tar.gz", target + "/ctags-ab95af1.tar.gz"))
-            for system, binary, notices in (("windows", "ctags.exe", "license"), ("linux", "ctags", "notices")):
-                platform_dir = system + "-amd64"
-                directory = vendor / platform_dir
-                destination = target + "/" + platform_dir
-                entries.append(c.one(directory / binary, destination + "/" + binary,
-                                     executable=True, system=system))
-                for notice in sorted((directory / notices).iterdir()):
-                    entries.append(c.one(notice, f"{destination}/{notices}/{notice.name}", system=system))
     for doc in sorted((c.ROOT / "docs/usage").glob("*.md")):
         if usage_document_owner(doc.stem) == component:
             entries.append(c.one(doc, "docs/usage/" + doc.name))
@@ -119,15 +93,17 @@ def build_component(component, version):
         entries = [c.one(c.binary("aiw", system), "aiw.exe" if system == "windows" else "aiw",
                          executable=True, system=system) for system in c.SYSTEMS]
         entries += c.tree_entries(c.SRC / "agent-templates", "agent-templates")
+        entries += c.tree_entries(c.SRC / "internal/commands/saycmd/assets", "say")
+        ctags = c.SRC / "internal/commands/codeindex/third_party/universal-ctags"
+        entries += c.tree_entries(ctags, "third_party/universal-ctags",
+                                  exclude={"linux-amd64/ctags", "windows-amd64/ctags.exe"})
         entries.append(c.one(c.ROOT / "aiw.toml.example", "aiw.toml.example"))
         entries.append(c.one(c.ROOT / "aiw.toml.example", "aiw.toml", config=True))
         for doc in sorted((c.ROOT / "docs/usage").glob("*.md")):
             if usage_document_owner(doc.stem) == "aiw":
                 entries.append(c.one(doc, "docs/usage/" + doc.name))
-        for filename in ("cli-reference.md", "aiw-ask.md", "aiw-auxiliary.md", "requirement-discovery-review.md"):
+        for filename in ("cli-reference.md", "aiw-ask.md", "aiw-auxiliary.md", "aiw-say.md", "aiw-code-index.md", "requirement-discovery-review.md"):
             entries.append(c.one(c.ROOT / "docs/usage" / filename, "docs/usage/" + filename))
-    elif component in {"gateway", "http-openai-proxy"}:
-        return c.legacy_package_component(component, version)
     else:
         raise PackageError(f"Unknown package target: {component}")
     output = c.DIST / category / version / f"{name}-{version}.zip"

@@ -129,26 +129,26 @@ def changed_paths(tree: Worktree, *, ignored: bool = False) -> set[Path]:
     return {Path(record[3:]) for record in output(tree.path, *args).split("\0") if record}
 
 
-def protected_paths(tree: Worktree) -> set[Path]:
+def protected_paths(path: Path) -> set[Path]:
     """Status can omit assume-unchanged (lowercase) and skip-worktree (S) entries."""
     paths = set()
-    for entry in output(tree.path, "ls-files", "-v", "-z").split("\0"):
+    for entry in output(path, "ls-files", "-v", "-z").split("\0"):
         if not entry or not (entry[0].islower() or entry[0] == "S"):
             continue
-        path = Path(entry[2:])
+        relative = Path(entry[2:])
         if entry[0] in {"S", "s"}:
             try:
-                (tree.path / path).lstat()
+                (path / relative).lstat()
             except FileNotFoundError:
                 # A sparse checkout normally omits these files altogether.
                 continue
-        paths.add(path)
+        paths.add(relative)
     return paths
 
 
 def require_clean(tree: Worktree, *, removing: bool = False) -> None:
     check_operation(tree)
-    protected = protected_paths(tree)
+    protected = protected_paths(tree.path)
     if protected:
         raise WorktreeError(f"cannot verify local contents of {min(protected)} in {tree.path}; "
                             "inspect assume-unchanged and skip-worktree flags with git ls-files -v")
@@ -164,7 +164,7 @@ def status(primary: Worktree, target: Worktree) -> None:
                            f"{primary.head}...{target.head}", "--").split()
     changes = output(target.path, "--no-optional-locks", "status", "--porcelain=v1",
                      "--untracked-files=all", "--ignored=matching", "--ignore-submodules=none")
-    hidden = protected_paths(target)
+    hidden = protected_paths(target.path)
     print(f"Worktree: {target.path}")
     print(f"Branch: {target.branch} ({target.head[:12]})")
     print(f"Primary: {primary.branch} ({primary.head[:12]})")
@@ -255,7 +255,7 @@ def delivery_paths(path: Path, before: str, tree: str) -> bytes:
 
 def check_overlap(primary: Worktree, paths: bytes) -> None:
     # Include ignored paths so that checkout cannot silently overwrite local data.
-    local = protected_paths(primary) | changed_paths(primary, ignored=True)
+    local = protected_paths(primary.path) | changed_paths(primary, ignored=True)
     parents = {parent for path in local for parent in path.parents}
     for raw in paths.split(b"\0"):
         if raw:

@@ -69,7 +69,7 @@ class SayBlackBoxTests(unittest.TestCase):
     def setUpClass(cls):
         binary = os.environ.get("AIW_SAY_BIN")
         if not binary:
-            raise unittest.SkipTest("set AIW_SAY_BIN to a compiled aiw-say executable")
+            raise unittest.SkipTest("set AIW_SAY_BIN to a compiled aiw executable")
         cls.binary = str(Path(binary).resolve())
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -102,7 +102,7 @@ class SayBlackBoxTests(unittest.TestCase):
 
     def invoke(self, *args, stdin=None):
         return subprocess.run(
-            [self.binary, "--config", str(self.config), *args],
+            [self.binary, "say", "--config", str(self.config), *args],
             input=stdin,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -264,7 +264,7 @@ class SayBlackBoxTests(unittest.TestCase):
         binary = isolated / Path(self.binary).name
         binary.write_bytes(Path(self.binary).read_bytes())
         result = subprocess.run(
-            [str(binary), "source"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            [str(binary), "say", "source"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             env=self.env, timeout=12, check=False,
         )
         self.assertNotEqual(result.returncode, 0)
@@ -273,7 +273,7 @@ class SayBlackBoxTests(unittest.TestCase):
         self.assertEqual(_ServerState.requests, [])
 
     def test_profile_examples_exist_for_copy_based_user_installation(self):
-        samples = Path("src/programs/aiw-say/profiles")
+        samples = Path("src/internal/commands/saycmd/assets/profiles")
         expected = {"ja-business.toml", "ja-teams.toml", "en-simple.toml", "en-document.toml"}
         self.assertTrue(samples.is_dir())
         self.assertTrue(expected.issubset({path.name for path in samples.glob("*.toml")}))

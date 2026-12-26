@@ -13,7 +13,7 @@ New active records use `docs/features/FD-XXX/`:
 docs/features/FD-XXX/
   index.md
   FD-XXX_SLUG.md
-  reports/                  # Chinese Markdown and same-name JSON
+  reports/                  # reports and any required JSON sidecars
   reviews/                  # independent evidence
 ```
 
@@ -28,6 +28,10 @@ Unrelated parent edits are allowed at creation and conflict-free delivery and
 must retain their content/staging. Related FD edits at creation require a user
 choice to commit them first or explicitly create from HEAD without them. Branch
 conflicts require a clean parent before recovery; never auto-stash/reset edits.
+Delivery also protects files that `git status` can hide through `assume-unchanged`
+or `skip-worktree`. An overlapping parent path stops delivery. A protected path
+in the FD worktree stops operations that require a clean checkout, including
+delivery and removal. Inspect index flags with `git ls-files -v`.
 
 Close moves the complete active FD folder, including its design, local evidence,
 navigation, and other contents, to `docs/features/archive/FD-XXX/`. Shared
@@ -100,13 +104,15 @@ fields preserved. Invisible format and control characters are removed from displ
 fields; characters unavailable in the stdout encoding are escaped so listing
 does not fail.
 
-The creation event routes to Planner. Planner writes options, decision,
-acceptance, and numbered Work Items before `design-ready`. Worker implements
-all ready items, performs the repository-authorized compile-only check and
-static review, and records a report before emitting `implementation-ready`.
-New FDs route directly to an independent Reviewer. New FDs use
-**Evidence policy: Dual**: reports use Chinese Markdown for people and a
-same-basename JSON sidecar for CLI/AI. Put one
+New FDs default to **Review policy: Self** and **Evidence policy: Markdown**.
+The host records routine Verification in the FD. A configured role runner or
+an explicit `--handoff` creates the Planner event. In that flow, Planner
+prepares the work before `design-ready`, and Worker records the implementation
+evidence before `implementation-ready`. That event routes a Self FD to PM and
+an Independent FD to a separate Reviewer.
+
+FDs with **Evidence policy: Dual** use Chinese Markdown reports and a
+same-basename JSON sidecar. Put one
 `<!-- aiw-data: FD-XXX-report.json -->` comment in Markdown, use Markdown for
 `--artifact`, and write JSON with schema `aiw.fd.evidence.v1`, FD ID, kind,
 source event, Markdown filename, and `data`. Use the JSON templates under
@@ -172,28 +178,18 @@ of the default workflow. Historical report templates remain available under
 
 ## One-operation host workflow
 
-Ask the host agent to run `$fd-workflow auto` with a feature request or a
-single FD ID. This is a Skill operation, not an `aiw fd auto` CLI command. It
-creates or resumes one numbered FD, splits ordered Work Items, designs and
-implements them, performs compile-only and static checks, and delegates each
-review to a separate `fd-review` subagent. It repairs concrete findings and
-closes with `aiw fd close <id> Complete` after a current Reviewer pass. The
-host counts at most three Reviewer outcomes for
-the active implementation cycle across interrupted/resumed auto runs. A third
-failed review leaves the FD active with its findings. The resulting Worker
-handoff stays pending for a later human-directed recovery.
-On a later `$fd-workflow auto` invocation, the host checks the earlier review
-count and latest findings before claiming that pending Worker handoff; it does
-not reset the three-round limit.
+Ordinary full FD requests continue in the current workspace. Explicit
+`$fd-workflow auto` selects an isolated worktree inside Git and uses the
+current workspace outside Git. The host creates or resumes one numbered FD,
+implements its Work Items, and records the static and compile-only checks.
+Self FDs proceed after self-checks. Independent FDs need a current pass from a
+separate Reviewer. The host stops after three failed review outcomes across
+resumes and retains the findings and outstanding work.
 
-Auto uses the normal claim/source-event receipts. It stops if a role is
-already in flight, another Session owns a handoff, a material choice needs
-the human, or no separate Reviewer subagent is available. The request does
-not authorize tests, final builds, network access, permission escalation, push,
-or deployment. Under the shared work-management contract, a whole-lifecycle
-or isolation request authorizes focused local commits, squash delivery to the
-recorded parent after a passed review, verified worktree cleanup, and archive
-after delivery. Follow narrower repository rules.
+When managed handoffs exist, auto follows their claim and source-event rules.
+It stops for an in-flight or foreign-owned handoff, an unresolved decision,
+or a missing required Reviewer. Follow the repository's execution and Git
+authorization rules and any narrower stage limits.
 
 The event receipt includes FD ID, revision, type, producer, target role, and
 artifact path. `AIW_FD_ROLE_RUNNER` may name an executable that receives
@@ -212,9 +208,10 @@ dispatched later by `aiw fd resume`.
 Inspect its original session or event log and reconcile the result first.
 Changing the FD manually does not itself emit an event. Stage operations
 increase `**Revision:**`; a pending role event must be claimed before its role
-can complete it, and a changed FD cannot be claimed until reconciled. A
-`Complete` archive also requires the FD content to match the Reviewer's
-`verification-passed` receipt. Reconcile changed content with a new review.
+can complete it, and a changed FD cannot be claimed until reconciled. For an
+Independent FD, `Complete` archive requires the FD content to match the
+Reviewer's `verification-passed` receipt. Reconcile changed content with a new
+review.
 FD claim and dispatch compare content after normalizing CRLF to LF, so a
 Windows line-ending conversion alone does not invalidate a handoff.
 For an active `Open` or `In Progress` FD whose latest pending Worker event is
@@ -234,26 +231,20 @@ If a process crashes while holding `.ai/fd/<id>/.mutation-lock`, inspect the
 original process and event receipt before removing the stale lock. Never
 remove it while the role may still be writing.
 
-When implementation uses isolation or `wt`, commit the ready FD plan and
-ensure `.wt/` and `.ai/` are ignored by Git, then create its worktree with
-`aiw git wt add FD-002`. Add checks these paths before changing Git state and
-reports missing ignore rules. It writes the FD ID, parent
-branch, feature branch, and worktree path to
-`.ai/fd/FD-002/workspace.json`; read and verify that record immediately.
-Inspect both worktrees with `aiw git wt status FD-002`. After a passed review,
-deliver one squash commit with `aiw git wt local-merge FD-002`. If the parent-side
-squash has content conflicts, the command resets it and merges the parent into the FD worktree.
-Resolve and commit there, then rerun `local-merge` explicitly. Successful
-delivery verifies the squash source, then removes the FD worktree and branch
-while preserving `.ai/fd/<FD-ID>` receipts. Archive only after delivery
-succeeds. This authorizes local commits and the requested squash/archive; it
-does not authorize push, release, or deployment.
+For a new isolated FD, use `aiw fd new "Title" --worktree`. For an existing
+committed plan, use `aiw git wt add FD-002`. Git must ignore `.wt/` and `.ai/`.
+Verify the recorded FD ID, parent branch, feature branch, and worktree path in
+`.ai/fd/FD-002/workspace.json`.
 
-After a passed review, run `aiw fd close FD-002 Complete` once any requested
-isolated merge has succeeded. Use `--reason "..."` for `Deferred` and `Closed`
-outcomes. Manual close requests still require their own explicit decision.
-This archives the FD file and updates only its local navigation; it does not change Git
-delivery state.
+After the applicable self-checks or review, use `aiw fd close FD-002 Complete`.
+Use `--reason "..."` for `Deferred` and `Closed`. For isolated delivery, run
+close and commit the archive in the FD worktree. Then use
+`aiw git wt local-merge FD-002` to deliver the implementation and archive in one
+squash. Successful delivery verifies its source and removes the FD worktree and
+branch while preserving receipts. A conflict with local edits in the parent
+stops before mutation. When the parent is clean and recovery starts in the FD
+worktree, resolve the conflict there and refresh the applicable evidence before
+retrying delivery.
 
 Native archived FDs live at
 `docs/features/archive/<FD-ID>/<FD-ID>_SLUG.md`. Their reports and reviews

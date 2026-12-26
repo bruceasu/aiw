@@ -47,10 +47,14 @@ type pluginManifestEntry struct {
 	Startup     StartupMode `toml:"startup"`
 }
 
+// readPluginManifest returns no entries only when the optional manifest is absent.
 func readPluginManifest(directory string) ([]pluginManifestEntry, error) {
 	manifestPath := filepath.Join(directory, manifestFileName)
 	var manifest pluginManifest
 	metadata, err := toml.DecodeFile(manifestPath, &manifest)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read plugin manifest %s: %w", manifestPath, err)
 	}
@@ -225,12 +229,11 @@ func ListPluginsIn(paths []string) ([]PluginInfo, error) {
 		for _, entry := range entries {
 			if entry.IsDir() {
 				directory := filepath.Join(base, entry.Name())
-				manifestPath := filepath.Join(directory, manifestFileName)
-				if _, err := os.Stat(manifestPath); err == nil {
-					definitions, err := readPluginManifest(directory)
-					if err != nil {
-						return nil, err
-					}
+				definitions, err := readPluginManifest(directory)
+				if err != nil {
+					return nil, err
+				}
+				if definitions != nil {
 					for _, definition := range definitions {
 						if seen[definition.Name] {
 							continue
@@ -243,8 +246,6 @@ func ListPluginsIn(paths []string) ([]PluginInfo, error) {
 						seen[plugin.Name] = true
 					}
 					continue
-				} else if !errors.Is(err, os.ErrNotExist) {
-					return nil, fmt.Errorf("inspect plugin manifest %s: %w", manifestPath, err)
 				}
 				files, err := os.ReadDir(directory)
 				if err != nil {

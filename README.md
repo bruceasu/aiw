@@ -16,7 +16,7 @@ aiw 是面向 AI 辅助开发的命令行工具。它将需求讨论、工程设
                                      ↓
                                Worker 实现
                                      ↓
-                            独立 Reviewer 审查
+                      自查或按策略进行独立审查
                                      ↓
                                交付与归档
 ```
@@ -33,7 +33,8 @@ aiw 是面向 AI 辅助开发的命令行工具。它将需求讨论、工程设
 | 给实现划定工作区 | `aiw git wt` 管理 FD 专用分支、worktree 和本地交付 |
 | 独立开发普通 Git 分支 | [`aiw git worktree`](docs/usage/aiw-git-worktrees.md) 支持 `new`、`status`、`diff`、`save`、`sync`、`merge`、`delete`，保留 Git 原生命令，无需 FD |
 | 复用工作方法 | Skills 为宿主 Agent 提供澄清、设计、实现和审查流程 |
-| 定位代码定义和 API 路由 | 用 [代码索引工具](src/programs/ai-code-tools/README.md) 生成仓库索引，并在本机跨仓库检索 |
+| 定位代码定义和 API 路由 | 用 [内置代码索引](docs/usage/aiw-code-index.md) 生成仓库索引，并在本机跨仓库检索 |
+| 翻译文本 | 用内置命令 [`aiw say`](docs/usage/aiw-say.md) 翻译参数、标准输入或剪贴板中的文本 |
 | 接入辅助工具 | 插件扩展 Git、AI 使用问答、翻译和其他开发工具 |
 
 CLI 管理记录和工具操作，Skills 指导 Agent 的工作方式，宿主与配置的 provider 提供 AI 执行能力。配置了角色 runner 时，交接可以启动下一角色；未配置时保留待处理交接，由 Skill 或后续 `aiw fd resume` 继续。
@@ -82,15 +83,15 @@ aiw fd new "Improve report export"
 aiw fd list
 ```
 
-使用创建命令返回的 FD ID 查看计划，例如 `aiw fd show FD-001`。在宿主 Agent 中调用 `$fd-workflow` 完善方案和工作项，再按交接进入实现与审查。`$fd-workflow` 是 Skill 调用写法，具体语法取决于宿主。
+使用创建命令返回的 FD ID 查看计划，例如 `aiw fd show FD-001`。在宿主 Agent 中调用 `$fd-workflow` 完善方案和工作项，并按 FD 的审查策略完成实现和归档。`$fd-workflow` 是 Skill 调用写法，具体语法取决于宿主。
 
 如果目标还需要讨论或批准，先使用 `aiw issue chat` 或 `$issue-management`。Issue 获得明确批准后，`aiw issue promote <issue-id>` 创建关联 FD 并交给 Planner。见 [Issue 使用手册](docs/usage/aiw-issue.md)。
 
 ## 按 FD 执行、审查和交付
 
-默认在 `feature/<fd-id>` 与 `.wt/<fd-id>` 中实现。创建 worktree 前，先提交准备好的 FD 计划并保持父工作区干净，确认 `.wt/` 和 `.ai/` 已被 Git 忽略。
+默认在当前工作区实现。新 FD 的默认审查策略是 `Self`。完成工作项并在 FD 中记录实际的 Verification 证据后，即可自查并归档。需要独立审查的 FD 使用 `Independent`，归档前须取得对应当前实现的 Reviewer 通过记录。
 
-`aiw git wt add <fd-id>` 创建并记录工作区；审查通过后，`aiw git wt local-merge <fd-id>` 将改动 squash 到记录的父分支，并在核对成功后清理工作区与分支。这些命令会修改 Git 状态，执行需遵守目标仓库的授权规则。
+需要隔离时，用 `aiw fd new "标题" --worktree` 创建新 FD，或用 `aiw git wt add <fd-id>` 为已有已提交的 FD 创建工作区。隔离工作区使用 `feature/<fd-id>` 分支和 `.wt/<fd-id>` 目录，要求 Git 忽略 `.wt/` 和 `.ai/`。在隔离工作区完成适用的审查、归档和提交后，用 `aiw git wt local-merge <fd-id>` 向记录的父分支交付 squash，核对成功后清理工作区与分支。
 
 工作完成、Git 交付和 FD 归档分别记录；具体步骤与恢复方式见 [FD 工作流](docs/usage/aiw-fd.md)。
 
@@ -101,7 +102,7 @@ aiw fd list
 | 位置 | 用途 |
 |---|---|
 | `docs/issues/<issue-id>/` | 新 Issue 的讨论产物、计划与批准 |
-| `docs/features/FD-XXX_SLUG.md` | FD 的设计、工作项、状态与 Verification |
+| `docs/features/FD-XXX/FD-XXX_SLUG.md` | FD 的设计、工作项、状态与 Verification |
 | `docs/features/FEATURE_INDEX.md` | 从 FD 派生的索引 |
 | `.ai/fd/<fd-id>/` | 交接回执、日志、工作区信息与操作审计 |
 | `.wt/<fd-id>/` | FD 的隔离实现工作区 |
@@ -113,7 +114,7 @@ aiw fd list
 
 ## 完成工作需要真实证据
 
-Worker 应记录实际修改、检查结果和未验证项。编译通过、独立审查通过、Git 合并和发布是不同事实；正常的 Complete 归档需要当前实现的独立审查通过记录。PM 的显式流程覆盖也必须如实保留跳过的阶段与缺失证据。
+Worker 应在 FD 的 Verification 中记录实际修改、检查结果和未验证项。PM 的显式流程覆盖需记录跳过的阶段与缺失的证据。
 
 测试遵守仓库授权规则，默认 FD 流程不设置独立 Tester 阶段。可显式调用 `$fd-test` 生成黑盒场景或事实报告；请求设计用例不代表授权执行测试，其报告也不作为默认 FD 验收门槛。网络调用、提交和发布同样遵守各自授权范围。
 

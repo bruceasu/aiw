@@ -13,65 +13,22 @@ var userConfigDirFn = os.UserConfigDir
 var userHomeDirFn = os.UserHomeDir
 var statPathFn = os.Stat
 
-type pythonInterpreterSetting struct {
-	path string
-}
-
-func configuredPythonInterpreter(exeDir string) (pythonInterpreterSetting, error) {
-	if value := strings.TrimSpace(os.Getenv("AIW_PYTHON")); value != "" {
-		return validatePythonInterpreter(value, "AIW_PYTHON")
+func configuredInterpreter(exeDir, envName, key, name string) (string, error) {
+	if value := strings.TrimSpace(os.Getenv(envName)); value != "" {
+		return validateRuntimeInterpreter(value, envName, name)
 	}
 
-	userConfigPath, err := findUserConfigPath()
-	if err != nil {
-		return pythonInterpreterSetting{}, err
-	}
-	if userConfigPath != "" {
-		configured, err := configuredPythonFromFile(userConfigPath, "user config")
-		if err != nil || configured.path != "" {
-			return configured, err
-		}
-	}
-
-	if exeDir != "" {
-		programConfigPath := filepath.Join(exeDir, "aiw.toml")
-		exists, err := configFileExists(programConfigPath)
-		if err != nil {
-			return pythonInterpreterSetting{}, fmt.Errorf("inspect program config %s: %w", programConfigPath, err)
-		}
-		if exists {
-			return configuredPythonFromFile(programConfigPath, "program config")
-		}
-	}
-
-	return pythonInterpreterSetting{}, nil
-}
-
-func configuredPythonFromFile(path, source string) (pythonInterpreterSetting, error) {
-	value, err := readRuntimePython(path)
-	if err != nil {
-		return pythonInterpreterSetting{}, fmt.Errorf("read %s %s: %w", source, path, err)
-	}
-	if strings.TrimSpace(value) == "" {
-		return pythonInterpreterSetting{}, nil
-	}
-	return validatePythonInterpreter(value, source+" "+path)
-}
-
-func configuredNodeInterpreter(exeDir string) (string, error) {
-	if value := strings.TrimSpace(os.Getenv("AIW_NODE")); value != "" {
-		return validateRuntimeInterpreter(value, "AIW_NODE", "Node")
-	}
 	userConfigPath, err := findUserConfigPath()
 	if err != nil {
 		return "", err
 	}
 	if userConfigPath != "" {
-		configured, err := configuredNodeFromFile(userConfigPath, "user config")
+		configured, err := configuredInterpreterFromFile(userConfigPath, "user config", key, name)
 		if err != nil || configured != "" {
 			return configured, err
 		}
 	}
+
 	if exeDir != "" {
 		programConfigPath := filepath.Join(exeDir, "aiw.toml")
 		exists, err := configFileExists(programConfigPath)
@@ -79,27 +36,35 @@ func configuredNodeInterpreter(exeDir string) (string, error) {
 			return "", fmt.Errorf("inspect program config %s: %w", programConfigPath, err)
 		}
 		if exists {
-			configured, err := configuredNodeFromFile(programConfigPath, "program config")
-			if err != nil || configured != "" {
-				return configured, err
-			}
-		}
-		if local := filepath.Join(exeDir, "node", executableName("node")); fileExists(local) {
-			return local, nil
+			return configuredInterpreterFromFile(programConfigPath, "program config", key, name)
 		}
 	}
-	return "node", nil
+
+	return "", nil
 }
 
-func configuredNodeFromFile(path, source string) (string, error) {
-	value, err := readRuntimeValue(path, "node")
+func configuredInterpreterFromFile(path, source, key, name string) (string, error) {
+	value, err := readRuntimeValue(path, key)
 	if err != nil {
 		return "", fmt.Errorf("read %s %s: %w", source, path, err)
 	}
 	if strings.TrimSpace(value) == "" {
 		return "", nil
 	}
-	return validateRuntimeInterpreter(value, source+" "+path, "Node")
+	return validateRuntimeInterpreter(value, source+" "+path, name)
+}
+
+func configuredNodeInterpreter(exeDir string) (string, error) {
+	configured, err := configuredInterpreter(exeDir, "AIW_NODE", "node", "Node")
+	if err != nil || configured != "" {
+		return configured, err
+	}
+	if exeDir != "" {
+		if local := filepath.Join(exeDir, "node", executableName("node")); fileExists(local) {
+			return local, nil
+		}
+	}
+	return "node", nil
 }
 
 func findUserConfigPath() (string, error) {
@@ -144,11 +109,6 @@ func samePath(left, right string) bool {
 	return filepath.Clean(left) == filepath.Clean(right)
 }
 
-func validatePythonInterpreter(path, source string) (pythonInterpreterSetting, error) {
-	validated, err := validateRuntimeInterpreter(path, source, "Python")
-	return pythonInterpreterSetting{path: validated}, err
-}
-
 func validateRuntimeInterpreter(path, source, name string) (string, error) {
 	path = filepath.Clean(strings.TrimSpace(path))
 	if !filepath.IsAbs(path) {
@@ -187,10 +147,6 @@ func configFileExists(path string) (bool, error) {
 		return false, fmt.Errorf("path is a directory")
 	}
 	return true, nil
-}
-
-func readRuntimePython(path string) (string, error) {
-	return readRuntimeValue(path, "python")
 }
 
 func readRuntimeValue(path, keyName string) (string, error) {

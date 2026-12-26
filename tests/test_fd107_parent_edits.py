@@ -76,6 +76,8 @@ class ParentEditTests(unittest.TestCase):
         self.git('add', 'staged.txt')
         (self.root / 'unstaged.txt').write_text('unstaged local\n')
         (self.root / 'untracked.txt').write_text('untracked local\n')
+        self.git('update-index', '--skip-worktree', 'shared.txt')
+        (self.root / 'shared.txt').write_text('hidden local\n')
         status = self.git('status', '--porcelain')
         staged = self.git('diff', '--cached', '--binary')
         result = self.wt('local-merge', FD)
@@ -86,9 +88,49 @@ class ParentEditTests(unittest.TestCase):
         self.assertEqual(self.git('diff', '--cached', '--binary'), staged)
         self.assertEqual((self.root / 'unstaged.txt').read_text(), 'unstaged local\n')
         self.assertEqual((self.root / 'untracked.txt').read_text(), 'untracked local\n')
+        self.assertEqual((self.root / 'shared.txt').read_text(), 'hidden local\n')
+        self.assertEqual(self.git('ls-files', '-v', '--', 'shared.txt').strip(), 'S shared.txt')
         self.assertIn('FD-Source: ' + source, self.git('show', '-s', '--format=%B'))
         self.assertEqual(len(self.git('rev-list', '--parents', '-n', '1', 'HEAD').split()), 2)
         self.assertFalse(tree.exists())
+
+    def test_hidden_parent_edit_blocks_overlapping_delivery(self):
+        tree = self.add()
+        (tree / 'shared.txt').write_text('feature\n')
+        self.git('add', 'shared.txt', cwd=tree)
+        self.git('commit', '-m', 'feature', cwd=tree)
+        self.git('update-index', '--assume-unchanged', 'shared.txt')
+        (self.root / 'shared.txt').write_text('hidden local\n')
+        self.assertEqual(self.git('status', '--porcelain'), '')
+        head = self.git('rev-parse', 'HEAD')
+
+        result = self.wt('local-merge', FD)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('delivery would touch parent edits: shared.txt', result.stderr)
+        self.assertEqual(self.git('rev-parse', 'HEAD'), head)
+        self.assertEqual(self.git('ls-files', '-v', '--', 'shared.txt').strip(), 'h shared.txt')
+        self.assertEqual((self.root / 'shared.txt').read_text(), 'hidden local\n')
+        self.assertTrue(tree.exists())
+
+    def test_hidden_fd_edit_blocks_delivery_and_removal(self):
+        tree = self.add()
+        (tree / 'feature.txt').write_text('feature\n')
+        self.git('add', 'feature.txt', cwd=tree)
+        self.git('commit', '-m', 'feature', cwd=tree)
+        self.git('update-index', '--skip-worktree', 'shared.txt', cwd=tree)
+        (tree / 'shared.txt').write_text('hidden FD edit\n')
+        self.assertEqual(self.git('status', '--porcelain', cwd=tree), '')
+        head = self.git('rev-parse', 'HEAD')
+
+        for command in ('local-merge', 'delete'):
+            with self.subTest(command=command):
+                result = self.wt(command, FD)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('cannot verify local contents of shared.txt', result.stderr)
+                self.assertEqual(self.git('rev-parse', 'HEAD'), head)
+                self.assertEqual((tree / 'shared.txt').read_text(), 'hidden FD edit\n')
+                self.assertEqual(self.git('ls-files', '-v', '--', 'shared.txt', cwd=tree).strip(), 'S shared.txt')
 
     def test_branch_conflict_with_dirty_parent_stops_without_mutation(self):
         tree = self.add()

@@ -43,7 +43,6 @@ func DiscoverPlugin(name string) (string, error) {
 func DiscoverPluginInfo(name string) (PluginInfo, error) {
 	var paths []string
 	if exePath, err := os.Executable(); err == nil {
-		// println("exePath:",exePath)
 		exeDir := filepath.Dir(exePath)
 		paths = append(paths, filepath.Join(exeDir, "plugins"))
 	}
@@ -56,8 +55,6 @@ func DiscoverPluginInfo(name string) (PluginInfo, error) {
 	if root := checkoutRoot(); root != "" {
 		paths = append(paths, filepath.Join(root, "src", "plugins"))
 	}
-	// println("searching plugins in paths:", paths[0])
-	// Pass plugin directories; PATH entries are handled inside DiscoverPluginIn
 	return DiscoverPluginInfoIn(paths, name)
 }
 
@@ -85,17 +82,6 @@ func DiscoverPluginInfoIn(paths []string, name string) (PluginInfo, error) {
 	wantBase := "aiw-" + name
 
 	for _, base := range paths {
-		fi, err := os.Stat(base)
-		if err != nil {
-			continue
-		}
-		if !fi.IsDir() {
-			// PATH entries: only check files directly matching aiw-<name>.* or aiw-<name>
-			// skip non-directory entries here; PATH entries handled later
-			continue
-		}
-
-		// If the path looks like a plugins directory, we'll search top-level files
 		entries, err := os.ReadDir(base)
 		if err != nil {
 			continue
@@ -104,12 +90,11 @@ func DiscoverPluginInfoIn(paths []string, name string) (PluginInfo, error) {
 		for _, e := range entries {
 			if e.IsDir() {
 				sub := filepath.Join(base, e.Name())
-				manifestPath := filepath.Join(sub, manifestFileName)
-				if _, err := os.Stat(manifestPath); err == nil {
-					manifest, err := readPluginManifest(sub)
-					if err != nil {
-						return PluginInfo{}, err
-					}
+				manifest, err := readPluginManifest(sub)
+				if err != nil {
+					return PluginInfo{}, err
+				}
+				if manifest != nil {
 					for _, definition := range manifest {
 						if definition.Name != name {
 							continue
@@ -117,8 +102,6 @@ func DiscoverPluginInfoIn(paths []string, name string) (PluginInfo, error) {
 						return resolveManifestPlugin(sub, definition)
 					}
 					continue
-				} else if !errors.Is(err, os.ErrNotExist) {
-					return PluginInfo{}, fmt.Errorf("inspect plugin manifest %s: %w", manifestPath, err)
 				}
 				subEntries, err := os.ReadDir(sub)
 				if err != nil {

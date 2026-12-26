@@ -15,6 +15,11 @@ See aiw-packages/spec.md for its local install/remove/purge and package contract
 
 ### Requirement: Built-in and plugin dispatch
 
+The `say`, `ai-gen-index`, and `ai-code-index` commands MUST dispatch from
+the main AIW executable ahead of same-name plugins. Code indexing MUST use
+the embedded scripts and existing Python runtime selection. The SQLite and
+generated index formats MUST remain compatible.
+
 The built-in auxiliary commands research, prototype, edit-article and teach
 MUST dispatch before same-name plugins and expose their own local help.
 Their conversations and course artifacts are independent of Issue/FD state;

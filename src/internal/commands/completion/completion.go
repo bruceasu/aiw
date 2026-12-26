@@ -6,39 +6,38 @@ import (
 )
 
 var rootCommands = []string{
-	"init", "ask", "auth", "research", "prototype", "edit-article", "teach", "completion", "help", "version", "issue", "fd", "wt",
-}
-
-var fdCommands = []string{
-	"new", "list", "show", "emit", "claim", "resume", "request-review", "refresh-worker", "refresh-tester", "reopen", "close",
+	"init", "ask", "say", "ai-gen-index", "ai-code-index", "auth", "research", "prototype", "edit-article", "teach", "completion", "help", "version", "issue", "req", "update", "fd", "git",
 }
 
 var fdOutcomes = []string{"Complete", "Deferred", "Closed"}
 
 var fdIDCommands = []string{
-	"show", "emit", "claim", "resume", "request-review", "refresh-worker", "refresh-tester", "reopen", "close",
+	"show", "show-report", "show-review", "emit", "claim", "resume", "request-review", "refresh-worker", "recover-worker",
+	"cancel-event", "set-status", "force-emit", "refresh-tester", "reopen", "close",
 }
 
 var worktreeCommands = []string{
-	"add", "status", "commit", "local-merge", "list",
+	"add", "status", "commit", "sync", "cherry-pick", "delete", "local-merge", "list",
 }
 
 func Dispatch(args []string) error {
 	if len(args) != 1 {
 		return fmt.Errorf("usage: aiw completion <powershell|bash|zsh|fish>")
 	}
+	var script string
 	switch strings.ToLower(args[0]) {
 	case "powershell", "pwsh":
-		printPowerShell()
+		script = powerShellScript()
 	case "bash":
-		printBash()
+		script = bashScript()
 	case "zsh":
-		printZsh()
+		script = zshScript()
 	case "fish":
-		printFish()
+		script = fishScript()
 	default:
 		return fmt.Errorf("unsupported completion shell: %s", args[0])
 	}
+	fmt.Print(script)
 	return nil
 }
 
@@ -50,15 +49,21 @@ func quoted(values []string) string {
 	return strings.Join(parts, ", ")
 }
 
-func render(template string, values ...string) string {
-	replacements := make([]string, 0, len(values))
-	for i := 0; i < len(values); i += 2 {
-		replacements = append(replacements, values[i], values[i+1])
-	}
-	return strings.NewReplacer(replacements...).Replace(template)
+func spaceSeparated(values []string) string {
+	return strings.Join(values, " ")
 }
 
-func printPowerShell() {
+func render(template string, format func([]string) string) string {
+	return strings.NewReplacer(
+		"__ROOT_COMMANDS__", format(rootCommands),
+		"__FD_COMMANDS__", format(append([]string{"new", "list"}, fdIDCommands...)),
+		"__FD_OUTCOMES__", format(fdOutcomes),
+		"__FD_ID_COMMANDS__", format(fdIDCommands),
+		"__WORKTREE_COMMANDS__", format(worktreeCommands),
+	).Replace(template)
+}
+
+func powerShellScript() string {
 	const script = `Register-ArgumentCompleter -CommandName aiw, aiw.exe -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
     $aiwArgs = @($commandAst.CommandElements | Select-Object -Skip 1 | ForEach-Object { $_.Value })
@@ -71,29 +76,30 @@ func printPowerShell() {
     $fdOutcomes = @(__FD_OUTCOMES__)
     $fdIdCommands = @(__FD_ID_COMMANDS__)
     $worktreeCommands = @(__WORKTREE_COMMANDS__)
-    $fdIds = @()
-    foreach ($folder in @("docs/features", "docs/features/archive")) {
-        if (Test-Path -LiteralPath $folder) {
-            $fdFolders = @($folder) + @(Get-ChildItem -LiteralPath $folder -Directory -Filter "FD-*" | ForEach-Object { $_.FullName })
-            foreach ($fdFolder in $fdFolders) {
-                $fdIds += Get-ChildItem -LiteralPath $fdFolder -Filter "FD-*.md" -File |
-                    ForEach-Object { if ($_.BaseName -match "^(FD-\d+)_[A-Z0-9_]+$") { $Matches[1] } }
-            }
-        }
-    }
-    $fdIds = @($fdIds | Sort-Object -Unique)
     $candidates = @()
 
     if ($aiwArgs.Count -eq 0) { $candidates = $rootCommands }
     elseif ($aiwArgs[0] -eq "fd") {
         if ($aiwArgs.Count -eq 1) { $candidates = $fdCommands }
         elseif ($aiwArgs[1] -in $fdIdCommands) {
-            if ($aiwArgs.Count -eq 2) { $candidates = $fdIds }
+            if ($aiwArgs.Count -eq 2) {
+                $fdIds = foreach ($folder in @("docs/features", "docs/features/archive")) {
+                    if (Test-Path -LiteralPath $folder) {
+                        $fdFolders = @($folder) + @(Get-ChildItem -LiteralPath $folder -Directory -Filter "FD-*" | ForEach-Object { $_.FullName })
+                        foreach ($fdFolder in $fdFolders) {
+                            Get-ChildItem -LiteralPath $fdFolder -Filter "FD-*.md" -File |
+                                ForEach-Object { if ($_.BaseName -match "^(FD-\d+)_[A-Z0-9_]+$") { $Matches[1] } }
+                        }
+                    }
+                }
+                $candidates = @($fdIds | Sort-Object -Unique)
+            }
             elseif ($aiwArgs[1] -eq "close" -and $aiwArgs.Count -eq 3) { $candidates = $fdOutcomes }
         }
     }
-    elseif ($aiwArgs[0] -eq "wt") {
-        if ($aiwArgs.Count -eq 1) { $candidates = $worktreeCommands }
+    elseif ($aiwArgs[0] -eq "git") {
+        if ($aiwArgs.Count -eq 1) { $candidates = @("wt") }
+        elseif ($aiwArgs.Count -eq 2 -and $aiwArgs[1] -eq "wt") { $candidates = $worktreeCommands }
     }
 
     $candidates | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
@@ -101,16 +107,10 @@ func printPowerShell() {
     }
 }
 `
-	fmt.Print(render(script,
-		"__ROOT_COMMANDS__", quoted(rootCommands),
-		"__FD_COMMANDS__", quoted(fdCommands),
-		"__FD_OUTCOMES__", quoted(fdOutcomes),
-		"__FD_ID_COMMANDS__", quoted(fdIDCommands),
-		"__WORKTREE_COMMANDS__", quoted(worktreeCommands),
-	))
+	return render(script, quoted)
 }
 
-func printBash() {
+func bashScript() string {
 	const script = `_aiw_fd_ids() {
     local path base id
     for path in docs/features/FD-*.md docs/features/FD-*/FD-*.md docs/features/archive/FD-*.md docs/features/archive/FD-*/FD-*.md; do
@@ -128,18 +128,20 @@ _aiw_complete() {
     local -a args candidates fd_ids
     local -a fd_id_commands=(__FD_ID_COMMANDS__)
     args=("${COMP_WORDS[@]:1:COMP_CWORD-1}")
-    while IFS= read -r id; do fd_ids+=("$id"); done < <(_aiw_fd_ids)
 
     if (( ${#args[@]} == 0 )); then candidates=(__ROOT_COMMANDS__)
     elif [[ "${args[0]}" == fd ]]; then
         if (( ${#args[@]} == 1 )); then candidates=(__FD_COMMANDS__)
         elif [[ " ${fd_id_commands[*]} " == *" ${args[1]} "* ]]; then
-            if (( ${#args[@]} == 2 )); then candidates=("${fd_ids[@]}")
+            if (( ${#args[@]} == 2 )); then
+                while IFS= read -r id; do fd_ids+=("$id"); done < <(_aiw_fd_ids)
+                candidates=("${fd_ids[@]}")
             elif [[ "${args[1]}" == close ]] && (( ${#args[@]} == 3 )); then candidates=(__FD_OUTCOMES__)
             fi
         fi
-    elif [[ "${args[0]}" == wt ]]; then
-        if (( ${#args[@]} == 1 )); then candidates=(__WORKTREE_COMMANDS__)
+    elif [[ "${args[0]}" == git ]]; then
+        if (( ${#args[@]} == 1 )); then candidates=(wt)
+        elif (( ${#args[@]} == 2 )) && [[ "${args[1]}" == wt ]]; then candidates=(__WORKTREE_COMMANDS__)
         fi
     fi
 
@@ -147,16 +149,10 @@ _aiw_complete() {
 }
 complete -F _aiw_complete aiw
 `
-	fmt.Print(render(script,
-		"__ROOT_COMMANDS__", strings.Join(rootCommands, " "),
-		"__FD_COMMANDS__", strings.Join(fdCommands, " "),
-		"__FD_OUTCOMES__", strings.Join(fdOutcomes, " "),
-		"__FD_ID_COMMANDS__", strings.Join(fdIDCommands, " "),
-		"__WORKTREE_COMMANDS__", strings.Join(worktreeCommands, " "),
-	))
+	return render(script, spaceSeparated)
 }
 
-func printZsh() {
+func zshScript() string {
 	const script = `#compdef aiw
 _aiw_fd_ids() {
     local path base
@@ -167,37 +163,33 @@ _aiw_fd_ids() {
 }
 
 _aiw_complete() {
-    local -a fd_ids
-    fd_ids=(${(f)"$(_aiw_fd_ids)"})
     if (( CURRENT == 2 )); then
         compadd -- __ROOT_COMMANDS__
     elif [[ $words[2] == fd ]] && (( CURRENT == 3 )); then
         compadd -- __FD_COMMANDS__
     elif [[ $words[2] == fd && " __FD_ID_COMMANDS__ " == *" $words[3] "* ]] && (( CURRENT == 4 )); then
+        local -a fd_ids
+        fd_ids=(${(f)"$(_aiw_fd_ids)"})
         compadd -- "${fd_ids[@]}"
     elif [[ $words[2] == fd && $words[3] == close ]] && (( CURRENT == 5 )); then
         compadd -- __FD_OUTCOMES__
-    elif [[ $words[2] == wt ]] && (( CURRENT == 3 )); then
+    elif [[ $words[2] == git ]] && (( CURRENT == 3 )); then
+        compadd -- wt
+    elif [[ $words[2] == git && $words[3] == wt ]] && (( CURRENT == 4 )); then
         compadd -- __WORKTREE_COMMANDS__
     fi
 }
 compdef _aiw_complete aiw
 `
-	fmt.Print(render(script,
-		"__ROOT_COMMANDS__", strings.Join(rootCommands, " "),
-		"__FD_COMMANDS__", strings.Join(fdCommands, " "),
-		"__FD_OUTCOMES__", strings.Join(fdOutcomes, " "),
-		"__FD_ID_COMMANDS__", strings.Join(fdIDCommands, " "),
-		"__WORKTREE_COMMANDS__", strings.Join(worktreeCommands, " "),
-	))
+	return render(script, spaceSeparated)
 }
 
-func printFish() {
+func fishScript() string {
 	const script = `function __aiw_fd_ids
     for file in docs/features/FD-*.md docs/features/FD-*/FD-*.md docs/features/archive/FD-*.md docs/features/archive/FD-*/FD-*.md
         if test -f "$file"
             set base (basename "$file" .md)
-            string match -r -g '^FD-[0-9]+' "$base"
+            string match -r '^FD-[0-9]+' "$base"
         end
     end
 end
@@ -214,15 +206,22 @@ function __aiw_fd_id_position
     end
 end
 
+function __aiw_fd_outcome_position
+    set tokens (commandline -opc)
+    test (count $tokens) -eq 4; and test "$tokens[2]" = fd; and test "$tokens[3]" = close
+end
+
+function __aiw_git_wt_position
+    set tokens (commandline -opc)
+    test (count $tokens) -eq 3; and test "$tokens[2]" = git; and test "$tokens[3]" = wt
+end
+
 complete -c aiw -f -n '__fish_use_subcommand' -a '__ROOT_COMMANDS__'
 complete -c aiw -f -n '__aiw_fd_command_position' -a '__FD_COMMANDS__'
 complete -c aiw -f -n '__aiw_fd_id_position' -a '(__aiw_fd_ids)'
-complete -c aiw -f -n '__fish_seen_subcommand_from wt; and test (count (commandline -opc)) -eq 2' -a '__WORKTREE_COMMANDS__'
+complete -c aiw -f -n '__aiw_fd_outcome_position' -a '__FD_OUTCOMES__'
+complete -c aiw -f -n '__fish_seen_subcommand_from git; and test (count (commandline -opc)) -eq 2' -a 'wt'
+complete -c aiw -f -n '__aiw_git_wt_position' -a '__WORKTREE_COMMANDS__'
 `
-	fmt.Print(render(script,
-		"__ROOT_COMMANDS__", strings.Join(rootCommands, " "),
-		"__FD_COMMANDS__", strings.Join(fdCommands, " "),
-		"__FD_ID_COMMANDS__", strings.Join(fdIDCommands, " "),
-		"__WORKTREE_COMMANDS__", strings.Join(worktreeCommands, " "),
-	))
+	return render(script, spaceSeparated)
 }

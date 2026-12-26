@@ -317,8 +317,9 @@ scripts/packages/plugins.py 和 skills.py MUST 各生成一个包含真实载荷
 docs.py MUST 保留独立入口。插件包 MUST 覆盖全部发现的插件，技能包 MUST 包含完整 canonical 树。
 MUST NOT 生成单插件/单技能/共享文档/runtime 子包，也不保留 core/extension 分类。
 agent-templates MUST 随主程序；根共享 Markdown MUST 唯一归属 aiw-skills。
-main/plugins/skills MUST NOT 互加同版本依赖；aiw-core MUST 显式选择三者，
-aiw-all MUST 另含 gateway/http-openai-proxy。文档 MUST 要求干净安装根，不提供旧记录迁移。
+main/plugins/skills MUST NOT 互加同版本依赖。`aiw-core` 和兼容集合 `aiw-all`
+MUST 均显式选择这三者。Say 资源与代码索引授权资料 MUST 随 `aiw-main`。
+文档 MUST 要求干净安装根，不提供旧记录迁移。
 普通 build/install MUST 离线；usage MUST 归所属程序或 plugins 包，MUST NOT 安装开发报告。
 Windows 文件占用失败 MUST 显示文件、退出重试和独立 Python 更新主程序的入口。
 MUST NOT 自动终止程序、启动后台更新器、强制覆盖或安排重启替换。
@@ -371,9 +372,9 @@ supported. The aiw-docs resource continues to use docs/reference paths.
 
 #### Scenario: Nested plugin names
 
-- WHEN collecting aiw-file and aiw-file-convert into aiw-plugins
-- THEN each source selects only its own longest-prefix usage guide
-- AND both guides occur exactly once in the bundle.
+- WHEN two source commands have overlapping prefixes
+- THEN each guide is owned by the longest matching command prefix
+- AND each guide occurs exactly once in its owning bundle.
 
 ### Requirement: Shared local installation planning
 

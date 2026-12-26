@@ -52,6 +52,8 @@ func Dispatch(args []string) error {
 		case "research", "prototype", "edit-article", "teach":
 			fmt.Print(assist.Usage(name))
 			return nil
+		case "say", "ai-gen-index", "ai-code-index":
+			return showBuiltinHelp(name)
 		}
 		// check plugin first
 		plugin, err := plug.DiscoverPluginInfo(name)
@@ -107,7 +109,9 @@ func listAll() error {
 
 	fmt.Print("Core workflow:\n" +
 		"  init [--no-setup] [--prompts] [--merge] [--force] [--template <name>]\n" +
-		"  fd new <title> [--issue <id>]  Create a numbered FD and request Planner.\n" +
+		"  fd new <title> [--issue <id>] [--handoff] [--worktree]\n" +
+		"                               Create a numbered FD. --handoff requests Planner.\n" +
+		"                               In Git, --worktree selects an isolated worktree.\n" +
 		"  fd list                      Show the FD index.\n" +
 		"  fd show <fd-id>               Show an FD and its last handoff.\n" +
 		"  fd emit <fd-id> <event> --producer <role> --artifact <path> [--source-event <id>]\n" +
@@ -133,6 +137,9 @@ func listAll() error {
 
 	fmt.Print("Other tools:\n" +
 		"  ask <prompt>                 Ask the built-in LLM for AIW guidance.\n" +
+		"  say [options] [text]         Translate text.\n" +
+		"  ai-gen-index [options]       Generate a local source index.\n" +
+		"  ai-code-index <command>      Import or search local source indexes.\n" +
 		"  auth <command>               Login, import, check, or remove AIW provider credentials.\n" +
 		"  completion <shell>           Generate shell completion scripts.\n" +
 		"  version                      Print the AIW version.\n\n")
@@ -214,7 +221,7 @@ func getPluginShort(path string) string {
 }
 
 func staticBuiltinCommands() []string {
-	return []string{"init", "ask", "auth", "research", "prototype", "edit-article", "teach", "completion", "help", "version", "issue", "update"}
+	return []string{"init", "ask", "say", "ai-gen-index", "ai-code-index", "auth", "research", "prototype", "edit-article", "teach", "completion", "help", "version", "issue", "update"}
 }
 
 func listPlugins() ([]plug.PluginInfo, error) {
@@ -304,6 +311,12 @@ func builtinHelpShort(name string) string {
 		return "initialize project instructions and prompt templates"
 	case "ask":
 		return "ask the built-in LLM for AIW guidance"
+	case "say":
+		return "translate text from an argument, stdin or the clipboard"
+	case "ai-gen-index":
+		return "generate a local source index"
+	case "ai-code-index":
+		return "import or search local source indexes"
 	case "auth":
 		return "manage AIW OpenAI Codex credentials"
 	case "completion":
